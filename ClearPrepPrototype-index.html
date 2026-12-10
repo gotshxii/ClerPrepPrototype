@@ -1,0 +1,822 @@
+<!DOCTYPE html>
+<html lang="th" class="h-full bg-gray-950">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ClearPrep — SAT-Style Mock Exam</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Noto+Sans+Thai:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', 'Noto Sans Thai', sans-serif; }
+        #starfield { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; }
+        #hero-3d-bg { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1; }
+        #hero-3d-bg canvas { width: 100% !important; height: 100% !important; position: absolute; inset: 0; }
+        .glass-card {
+            background: rgba(15, 23, 42, 0.45);
+            backdrop-filter: blur(24px);
+            -webkit-backdrop-filter: blur(24px);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            box-shadow: 0 0 60px -12px rgba(99, 102, 241, 0.35), inset 0 0 0 1px rgba(255, 255, 255, 0.05);
+        }
+        .glass-button {
+            background: linear-gradient(135deg, rgba(79, 70, 229, 0.9), rgba(99, 102, 241, 0.85));
+            box-shadow: 0 8px 32px -8px rgba(79, 70, 229, 0.55);
+        }
+        .glass-button:hover, .glass-button:active {
+            background: linear-gradient(135deg, rgba(99, 102, 241, 0.95), rgba(129, 140, 248, 0.9));
+            box-shadow: 0 12px 40px -8px rgba(99, 102, 241, 0.7);
+        }
+        .modal-overlay { background: rgba(0, 0, 0, 0.8); backdrop-filter: blur(6px); }
+        [x-cloak] { display: none !important; }
+        .qr-shadow { box-shadow: 0 10px 40px -10px rgba(0,0,0,0.3); }
+    </style>
+</head>
+<body class="h-full flex flex-col text-gray-100 overflow-x-hidden bg-gray-950" x-data="satApp()" @mousemove="handleMouseMove($event)" x-init="init()">
+
+    <canvas id="starfield"></canvas>
+    <div id="hero-3d-bg"></div>
+
+    <!-- Payment Modal -->
+    <div x-show="paymentModalOpen" class="fixed inset-0 z-50 modal-overlay flex items-center justify-center p-4" x-cloak>
+        <div class="bg-white rounded-2xl w-full max-w-sm overflow-hidden qr-shadow relative">
+            <!-- Header -->
+            <div class="bg-[#1a3a5c] px-6 py-5 flex items-center justify-between">
+                <div class="flex items-center space-x-3">
+                    <svg width="42" height="42" viewBox="0 0 100 100" fill="none">
+                        <rect x="10" y="10" width="80" height="80" rx="15" stroke="white" stroke-width="8"/>
+                        <path d="M30 35 L45 35 L45 50 L30 50 Z" fill="#00bfa5"/>
+                        <path d="M55 35 L70 35 L70 50 L55 50 Z" fill="white"/>
+                        <path d="M30 55 L45 55 L45 70 L30 70 Z" fill="white"/>
+                        <path d="M55 55 L70 55 L70 70 L55 70 Z" fill="#00bfa5"/>
+                    </svg>
+                    <div class="text-white leading-tight">
+                        <p class="text-lg font-bold tracking-wide">THAI QR</p>
+                        <p class="text-sm font-medium tracking-widest">PAYMENT</p>
+                    </div>
+                </div>
+                <button @click="paymentModalOpen = false" class="text-white/70 hover:text-white text-2xl">&times;</button>
+            </div>
+
+            <!-- Body -->
+            <div class="p-6 text-center">
+                <div class="flex justify-center mb-4">
+                    <div class="border border-gray-300 rounded px-3 py-1">
+                        <p class="text-[#003366] font-bold text-sm">พร้อมเพย์</p>
+                        <p class="text-[#003366] font-bold text-lg leading-none">PromptPay</p>
+                    </div>
+                </div>
+
+                <!-- QR Code -->
+                <div class="flex justify-center mb-4">
+                    <canvas id="qrCanvas" width="220" height="220" class="bg-white"></canvas>
+                </div>
+
+                <p class="text-[#00bfa5] font-medium text-lg mb-2">สแกน QR เพื่อจ่าย</p>
+                <p class="text-gray-800 text-sm mb-1">ชื่อ: นาย เกียรติศักดิ์ อภิเชษกมงคล</p>
+                <p class="text-gray-800 text-sm mb-1">บัญชี: xxx-x-x9034-x</p>
+                <p class="text-gray-500 text-sm">เลขที่อ้างอิง: 004999150945508</p>
+            </div>
+
+            <!-- Footer -->
+            <div class="border-t-2 border-[#00bfa5] px-6 py-4">
+                <div class="flex items-center justify-center space-x-2 mb-4">
+                    <span class="text-[#00bfa5] font-black text-2xl">K+</span>
+                    <span class="text-gray-500 text-xs">Accepts all banks | รับเงินได้จากทุกธนาคาร</span>
+                </div>
+                <button @click="confirmPrototypePayment()" class="w-full bg-[#00bfa5] hover:bg-[#00a693] text-white font-bold py-3 rounded-xl transition">
+                    ยืนยันการชำระเงิน (Prototype)
+                </button>
+                <p class="text-[10px] text-gray-400 text-center mt-2">* ปุ่มนี้จำลองการชำระเงินสำเร็จเท่านั้น</p>
+            </div>
+        </div>
+    </div>
+
+    <header class="relative z-30 bg-slate-950/70 backdrop-blur-md border-b border-white/10 px-4 md:px-8 py-4 flex justify-between items-center">
+        <div class="flex items-center space-x-3">
+            <span class="bg-indigo-600 text-white font-bold px-3 py-1.5 rounded-lg text-sm tracking-wider">CP</span>
+            <h1 class="text-base md:text-lg font-bold tracking-tight text-gray-100">
+                ClearPrep <span class="hidden sm:inline text-xs font-normal text-gray-400 ml-2" x-text="t('subtitle')"></span>
+            </h1>
+        </div>
+        <div class="flex items-center space-x-3">
+            <button @click="toggleLang()" class="text-xs font-semibold px-3 py-1.5 border border-white/10 bg-white/5 rounded-md hover:bg-white/10 transition tracking-wider">
+                <span x-text="lang === 'en' ? 'TH' : 'EN'"></span>
+            </button>
+        </div>
+    </header>
+
+    <main class="relative z-20 flex-1 w-full mx-auto p-4 md:p-6 flex flex-col justify-center items-center">
+
+        <!-- HOME VIEW -->
+        <template x-if="currentView === 'home'">
+            <div class="w-full flex flex-col items-center justify-center min-h-[70vh]">
+                <div class="w-full max-w-xl glass-card rounded-3xl p-8 md:p-10 text-center relative overflow-hidden">
+                    <div class="absolute inset-0 bg-gradient-to-b from-indigo-500/10 to-transparent pointer-events-none"></div>
+
+                    <div class="relative z-10 inline-flex items-center space-x-2 bg-indigo-500/10 border border-indigo-400/25 px-3 py-1 rounded-full mb-6">
+                        <span class="w-2 h-2 rounded-full bg-indigo-400 animate-pulse"></span>
+                        <span class="text-xs font-semibold text-indigo-300 tracking-wide" x-text="t('tagline')"></span>
+                    </div>
+
+                    <h2 class="relative z-10 text-3xl md:text-4xl font-extrabold text-white tracking-tight leading-tight mb-4" x-text="t('homeTitle')"></h2>
+                    <p class="relative z-10 text-gray-300/90 text-sm md:text-base leading-relaxed max-w-md mx-auto mb-6" x-text="t('homeDesc')"></p>
+
+                    <!-- Pricing Card -->
+                    <div class="relative z-10 bg-white/5 border border-white/10 rounded-xl p-6 mb-6 text-left">
+                        <div class="flex justify-between items-start mb-3">
+                            <div>
+                                <h4 class="text-xl font-bold text-white" x-text="lang === 'en' ? 'SAT Advanced Practice Test 01' : 'ข้อสอบจำลอง SAT ระดับสูง ชุดที่ 01'"></h4>
+                                <p class="text-xs text-gray-400 mt-1" x-text="lang === 'en' ? '98 questions with bilingual explanations' : '98 ข้อ พร้อมคำอธิบายสองภาษา'"></p>
+                            </div>
+                            <div class="text-right">
+                                <span class="text-2xl font-bold text-indigo-300">฿199</span>
+                            </div>
+                        </div>
+                        <ul class="text-sm text-gray-300 space-y-2 mb-4">
+                            <li class="flex items-center"><span class="text-indigo-400 mr-2">✓</span> <span x-text="lang === 'en' ? 'Reading & Writing — 54 questions' : 'อ่านและเขียน — 54 ข้อ'"></span></li>
+                            <li class="flex items-center"><span class="text-indigo-400 mr-2">✓</span> <span x-text="lang === 'en' ? 'Math — 44 questions' : 'คณิตศาสตร์ — 44 ข้อ'"></span></li>
+                            <li class="flex items-center"><span class="text-indigo-400 mr-2">✓</span> <span x-text="lang === 'en' ? 'Detailed explanations in Thai & English' : 'คำอธิบายละเอียด ไทย-อังกฤษ'"></span></li>
+                        </ul>
+                        <button @click="openPaymentModal()" class="w-full glass-button text-white font-semibold py-3 rounded-xl transition">
+                            <span x-text="lang === 'en' ? 'Pay with PromptPay' : 'ชำระเงินผ่านพร้อมเพย์'"></span>
+                        </button>
+                    </div>
+
+                    <div class="relative z-10 flex flex-col items-center">
+                        <button @click="startExam()" :disabled="!hasAccess" class="w-full max-w-xs text-white font-semibold py-3.5 px-8 rounded-xl transition text-sm tracking-wide" :class="hasAccess ? 'glass-button' : 'bg-gray-700 cursor-not-allowed'">
+                            <span x-text="hasAccess ? t('startBtn') : t('purchaseToUnlock')"></span>
+                        </button>
+                        <p class="text-[11px] text-gray-500 mt-4 max-w-sm" x-text="t('disclaimer')"></p>
+                    </div>
+                </div>
+            </div>
+        </template>
+
+        <!-- EXAM VIEW -->
+        <template x-if="currentView === 'exam'">
+            <div class="bg-slate-950/80 backdrop-blur-md border border-white/10 rounded-2xl shadow-2xl p-5 md:p-8 flex-1 flex flex-col justify-between max-w-3xl mx-auto w-full my-2 md:my-4">
+                <div>
+                    <div class="mb-3 md:mb-4">
+                        <div class="flex flex-wrap justify-between items-start gap-2 border-b border-white/10 pb-3">
+                            <div class="flex flex-col">
+                                <span class="text-xs font-semibold uppercase tracking-wider text-indigo-300 bg-indigo-500/10 px-2.5 py-1 rounded-md w-fit" x-text="currentModuleLabel()"></span>
+                                <span class="text-[10px] text-gray-500 mt-1 font-mono" x-text="questions[currentIndex]?.id"></span>
+                            </div>
+                            <div class="text-right">
+                                <span class="text-xs font-semibold text-indigo-400 block" x-text="t('question') + ' ' + moduleQuestionNumber() + ' / ' + currentModuleCount()"></span>
+                                <span class="text-[10px] text-gray-500" x-text="'(' + (currentIndex + 1) + ' / ' + questions.length + ')'"></span>
+                            </div>
+                        </div>
+                        <div class="mt-2 md:mt-3 text-xs font-medium text-gray-300 flex items-center justify-between">
+                            <span x-text="questions[currentIndex]?.domain"></span>
+                            <span class="text-indigo-400" x-text="t('timeLeft') + ': ' + formatTime(timeLeft)"></span>
+                        </div>
+                    </div>
+                    <div class="mb-4 md:mb-6">
+                        <p class="text-gray-200 leading-relaxed font-medium mb-3 md:mb-4 text-sm md:text-base" x-html="questions[currentIndex]?.passage"></p>
+                        <p class="text-white font-semibold mb-4 md:mb-6 text-sm md:text-base" x-html="questions[currentIndex]?.stem"></p>
+                    </div>
+                    <div class="space-y-2 md:space-y-3">
+                        <template x-for="(choice, index) in questions[currentIndex]?.choices" :key="index">
+                            <label class="flex items-start md:items-center p-3.5 md:p-4 border rounded-xl cursor-pointer transition hover:bg-white/5 hover:border-indigo-500/60"
+                                   :class="answers[currentIndex] === String.fromCharCode(65 + index) ? 'bg-indigo-500/10 border-indigo-500 ring-1 ring-indigo-500/50' : 'border-white/10 bg-white/5'">
+                                <input type="radio" :name="'q_' + currentIndex" :value="String.fromCharCode(65 + index)"
+                                       x-model="answers[currentIndex]" class="mt-0.5 md:mt-0 h-4 w-4 text-indigo-600 focus:ring-indigo-500 border-gray-600 bg-gray-800 shrink-0">
+                                <span class="ml-3 text-sm font-medium text-gray-100" x-text="String.fromCharCode(65 + index) + '. ' + choice"></span>
+                            </label>
+                        </template>
+                    </div>
+                </div>
+                <div class="flex justify-between items-center mt-6 md:mt-8 pt-4 border-t border-white/10">
+                    <button @click="prevQuestion()" :disabled="currentIndex === 0" class="px-4 py-2 text-sm font-medium border border-white/10 rounded-lg disabled:opacity-30 hover:bg-white/5 transition text-gray-300" x-text="t('prevBtn')"></button>
+                    <button @click="nextQuestion()" class="px-6 py-2 text-sm font-medium glass-button text-white rounded-lg transition" x-text="currentIndex === questions.length - 1 ? t('submitBtn') : t('nextBtn')"></button>
+                </div>
+            </div>
+        </template>
+
+        <!-- RESULTS VIEW -->
+        <template x-if="currentView === 'results'">
+            <div class="bg-slate-950/80 backdrop-blur-md border border-white/10 rounded-2xl shadow-2xl p-8 text-center max-w-xl mx-auto my-auto">
+                <h2 class="text-2xl font-bold text-white mb-2" x-text="t('resultTitle')"></h2>
+                <p class="text-gray-400 mb-6 text-sm" x-text="t('resultDesc')"></p>
+                <div class="bg-indigo-500/10 border border-indigo-500/25 rounded-xl p-6 mb-6">
+                    <p class="text-sm font-medium text-indigo-300 mb-1" x-text="t('rawScore')"></p>
+                    <p class="text-4xl font-extrabold text-white"><span x-text="calculateScore()"></span> / <span x-text="questions.length"></span></p>
+                </div>
+                <div class="space-y-3">
+                    <button @click="startReview()" class="w-full glass-button text-white font-semibold py-3 px-6 rounded-xl transition text-sm tracking-wide" x-text="t('reviewBtn')"></button>
+                    <button @click="resetExam()" class="w-full bg-white/5 hover:bg-white/10 text-gray-200 font-semibold py-2.5 px-6 rounded-xl text-sm transition border border-white/10" x-text="t('retakeBtn')"></button>
+                </div>
+            </div>
+        </template>
+
+        <!-- REVIEW VIEW -->
+        <template x-if="currentView === 'review'">
+            <div class="bg-slate-950/80 backdrop-blur-md border border-white/10 rounded-2xl shadow-2xl p-5 md:p-8 flex-1 flex flex-col justify-between max-w-3xl mx-auto w-full my-2 md:my-4">
+                <div>
+                    <div class="flex flex-wrap justify-between items-start gap-2 border-b border-white/10 pb-3 mb-3 md:mb-4">
+                        <div class="flex flex-col">
+                            <span class="text-xs font-semibold uppercase tracking-wider text-indigo-300 bg-indigo-500/10 px-2.5 py-1 rounded-md w-fit" x-text="currentReviewModuleLabel()"></span>
+                            <span class="text-[10px] text-gray-500 mt-1 font-mono" x-text="questions[reviewIndex]?.id"></span>
+                        </div>
+                        <div class="text-right">
+                            <span class="text-xs font-semibold text-indigo-400 block" x-text="t('reviewQuestion') + ' ' + (reviewIndex + 1) + ' / ' + questions.length"></span>
+                            <span class="text-[10px] text-gray-500" x-text="t('module') + ' ' + reviewModuleNumber() + ' / ' + currentReviewModuleCount()"></span>
+                        </div>
+                    </div>
+                    <div class="mb-2 flex justify-end">
+                        <span class="text-xs font-bold px-2.5 py-1 rounded-md" :class="getReviewStatusClass(reviewIndex)" x-text="getReviewStatusText(reviewIndex)"></span>
+                    </div>
+                    <div class="mb-4">
+                        <p class="text-gray-200 leading-relaxed font-medium mb-3 text-sm md:text-base" x-html="questions[reviewIndex]?.passage"></p>
+                        <p class="text-white font-semibold mb-4 text-sm md:text-base" x-html="questions[reviewIndex]?.stem"></p>
+                    </div>
+                    <div class="space-y-2 mb-5 md:mb-6">
+                        <template x-for="(choice, index) in questions[reviewIndex]?.choices" :key="index">
+                            <div class="flex items-center p-3 md:p-3.5 border rounded-xl text-sm"
+                                 :class="getChoiceReviewClass(reviewIndex, index)">
+                                <span class="font-bold w-6" x-text="String.fromCharCode(65 + index)"></span>
+                                <span class="ml-2" x-text="choice"></span>
+                            </div>
+                        </template>
+                    </div>
+                    <div class="bg-white/5 border border-white/10 rounded-xl p-4 md:p-5 space-y-3">
+                        <h3 class="text-sm font-bold text-indigo-300 uppercase tracking-wider" x-text="t('explanation')"></h3>
+                        <div class="text-sm text-gray-200 leading-relaxed" x-html="lang === 'en' ? questions[reviewIndex]?.explanation : questions[reviewIndex]?.explanation_th"></div>
+                    </div>
+                </div>
+                <div class="flex justify-between items-center mt-5 md:mt-6 pt-4 border-t border-white/10">
+                    <button @click="prevReview()" :disabled="reviewIndex === 0" class="px-4 py-2 text-sm font-medium border border-white/10 rounded-lg disabled:opacity-30 hover:bg-white/5 transition text-gray-300" x-text="t('prevBtn')"></button>
+                    <button @click="backToResults()" class="px-4 py-2 text-sm font-medium bg-white/5 text-gray-200 rounded-lg hover:bg-white/10 transition border border-white/10" x-text="t('backToResults')"></button>
+                    <button @click="nextReview()" :disabled="reviewIndex === questions.length - 1" class="px-4 py-2 text-sm font-medium border border-white/10 rounded-lg disabled:opacity-30 hover:bg-white/5 transition text-gray-300" x-text="t('nextBtn')"></button>
+                </div>
+            </div>
+        </template>
+
+    </main>
+
+    <script>
+        const allQuestions = [
+            { id: "RW1-01", module: "RW1", domain: "Craft and Structure - Words in Context", passage: "The earliest version of the harbor map was assembled from sailors' recollections rather than systematic measurements. Its creator explicitly invited later navigators to correct it, presenting the map as ______ rather than definitive.", stem: "Which choice completes the text with the most logical and precise word or phrase?", choices: ["incidental", "exhaustive", "provisional", "unassailable"], answer: "C", explanation: "<b>Correct: C. provisional</b><br><br>'Provisional' means temporary or subject to later revision. The passage states that the creator 'explicitly invited later navigators to correct it,' which directly supports the idea that the map was not final.", explanation_th: "<b>คำตอบที่ถูกต้อง: C. provisional</b><br><br>คำว่า 'provisional' แปลว่า 'เป็นการชั่วคราว' หรือ 'อาจมีการแก้ไขในภายหลัง' ข้อความบอกว่าผู้สร้างแผนที่ 'เชิญชวนให้นักเดินเรือรุ่นหลังมาแก้ไข' ซึ่งสนับสนุนว่าแผนที่ไม่ใช่ข้อมูลสุดท้าย" },
+            { id: "RW1-02", module: "RW1", domain: "Craft and Structure - Words in Context", passage: "A useful diagram does not reproduce every visible feature of an object. Instead, it must ______ the available detail into a form that preserves essential relationships while eliminating information irrelevant to the diagram's purpose.", stem: "Which choice completes the text with the most logical and precise word or phrase?", choices: ["multiply", "distill", "disregard", "obscure"], answer: "B", explanation: "<b>Correct: B. distill</b><br><br>'Distill' means to extract and concentrate the essential elements. A good diagram must preserve essential relationships while removing irrelevant details.", explanation_th: "<b>คำตอบที่ถูกต้อง: B. distill</b><br><br>Distill หมายถึงการสกัดและเจือจางรายละเอียดให้เหลือแต่สิ่งสำคัญ แผนภาพที่ดีต้องรักษาความสัมพันธ์ที่สำคัญไว้ในขณะที่ตัดข้อมูลที่ไม่เกี่ยวข้องออก" },
+            { id: "RW1-03", module: "RW1", domain: "Craft and Structure - Words in Context", passage: "In laboratory trials, a compound released by a certain plant suppressed the germination of neighboring seeds, but only at concentrations far above those measured in the surrounding soil. Consequently, the claim that the compound substantially limits germination under natural conditions remains ______.", stem: "Which choice completes the text with the most logical and precise word or phrase?", choices: ["unwarranted", "inevitable", "corroborated", "inconsequential"], answer: "A", explanation: "<b>Correct: A. unwarranted</b><br><br>The effect occurred only at concentrations much higher than those found in nature. Therefore, the claim is not adequately justified.", explanation_th: "<b>คำตอบที่ถูกต้อง: A. unwarranted</b><br><br>ผลกระทบเกิดขึ้นเฉพาะที่ความเข้มข้นสูงกว่าในธรรมชาติมาก ดังนั้นข้ออ้างว่าสารนี้จำกัดการงอกในสภาพธรรมชาติอย่างมีนัยสำคัญจึงยังไม่มีหลักฐานเพียงพอ" },
+            { id: "RW1-04", module: "RW1", domain: "Craft and Structure - Words in Context", passage: "Earlier surveys of the workshop credited its celebrated director with nearly every design it produced, even when surviving sketches bore assistants' signatures. By identifying those assistants and tracing their contributions, a new exhibition seeks to ______ this imbalance in recognition.", stem: "Which choice completes the text with the most logical and precise word or phrase?", choices: ["emulate", "forestall", "codify", "redress"], answer: "D", explanation: "<b>Correct: D. redress</b><br><br>'Redress' means to correct or remedy an unfair situation. The exhibition corrects the imbalance by recognizing the assistants' contributions.", explanation_th: "<b>คำตอบที่ถูกต้อง: D. redress</b><br><br>Redress หมายถึงการแก้ไขหรือเยียวยาความไม่เป็นธรรม นิทรรศการใหม่แก้ไขความไม่สมดุลนี้โดยให้เครดิตผู้ช่วย" },
+            { id: "RW1-05", module: "RW1", domain: "Craft and Structure - Words in Context", passage: "Listeners could still identify a recurring rhythmic pattern after researchers masked several of its notes with noise. This result suggests that recognition of the pattern was relatively ______ to disruptions affecting individual sounds.", stem: "Which choice completes the text with the most logical and precise word or phrase?", choices: ["susceptible", "resilient", "incidental", "subordinate"], answer: "B", explanation: "<b>Correct: B. resilient</b><br><br>The listeners could still recognize the pattern even when some notes were masked, so recognition was resilient.", explanation_th: "<b>คำตอบที่ถูกต้อง: B. resilient</b><br><br>ผู้ฟังยังคงจำรูปแบบจังหวะได้แม้บางโน้ตถูกบดบัง แสดงว่าการจดจำมีความยืดหยุ่น (resilient) ต่อการรบกวน" },
+            { id: "RW1-06", module: "RW1", domain: "Craft and Structure - Text Structure", passage: "When workers removed fallen branches from a drainage channel, water initially moved through it more quickly. In a later trial, however, leaving one large branch in place slightly reduced the flow rate while allowing sediment to accumulate where new plants could take root. In this setting, a small obstruction proved useful precisely because it impeded the flow.", stem: "Which choice best describes the function of the final sentence in the text as a whole?", choices: ["It explains why the newly established plants eventually prevented all drainage.", "It introduces an alternative explanation that the trials did not investigate.", "It draws a broader insight from the specific result described immediately before it.", "It dismisses the measurements from the first trial as unreliable."], answer: "C", explanation: "<b>Correct: C</b><br><br>The final sentence summarizes the insight from the specific finding: an obstruction can be beneficial because it slows water flow enough to allow sediment accumulation and plant growth.", explanation_th: "<b>คำตอบที่ถูกต้อง: C</b><br><br>ประโยคสุดท้ายสรุปข้อคิดจากผลการทดลองเฉพาะ: อุปสรรคเล็กน้อยสามารถเป็นประโยชน์ได้เพราะชะลอน้ำเพียงพอให้ตะกอนสะสมและพืชงอก" },
+            { id: "RW1-07", module: "RW1", domain: "Craft and Structure - Text Structure", passage: "Mara knew that the clock above her desk was four minutes slow; a watchmaker had shown her how to correct it. Yet whenever she reached for the mechanism, she remembered her grandfather checking that same clock before their evening walks. Each evening, she polished the glass instead, leaving the hands undisturbed. The city's bells supplied the correct hour whenever she needed it.", stem: "Which choice best states the main purpose of the text?", choices: ["To depict a character who values an object's personal associations more than its precision", "To explain why a character doubts the competence of a professional repairer", "To establish a conflict between two characters who disagree about preserving an object", "To describe a technical problem that a character is determined to solve"], answer: "A", explanation: "<b>Correct: A</b><br><br>Mara knows how to fix the clock but chooses not to because it reminds her of her grandfather. The text emphasizes personal associations over precision.", explanation_th: "<b>คำตอบที่ถูกต้อง: A</b><br><br>มารารู้วิธีแก้นาฬิกาแต่เลือกที่จะไม่ทำ เพราะมันเตือนให้นึกถึงคุณปู่ ข้อความเน้นความผูกพันส่วนตัวมากกว่าความแม่นยำ" },
+            { id: "RW1-08", module: "RW1", domain: "Craft and Structure - Cross-Text", passage: "Text 1: Portable scanners have made architectural documentation more efficient. Researchers can now record intricate surfaces that previously required weeks of measurement, creating detailed records of buildings that might otherwise remain poorly documented. Such tools offer the possibility of more comprehensive architectural histories. Text 2: A scan can precisely record a building's present surface without revealing which parts were replaced a century ago. Unless researchers consult repair records and other historical evidence, a highly detailed scan may encourage an inaccurate account of the building's development.", stem: "Based on the texts, how would the author of Text 2 most likely respond to Text 1?", choices: ["By arguing that portable scanners are too inaccurate to contribute to architectural research", "By claiming that historical repair records can replace all direct examination of buildings", "By asserting that increased scanning resolution resolves most problems of historical interpretation", "By acknowledging the benefits of detailed records while questioning whether those records alone ensure historical completeness"], answer: "D", explanation: "<b>Correct: D</b><br><br>Text 2 acknowledges that scans are precise but argues that surface detail alone cannot reveal historical changes. The author would accept the benefits of scanning while questioning whether scans alone produce complete historical accounts.", explanation_th: "<b>คำตอบที่ถูกต้อง: D</b><br><br>ข้อความ 2 ยอมรับว่าการสแกนมีความแม่นยำ แต่ชี้ว่ารายละเอียดผิวเพียงอย่างเดียวไม่สามารถเผยให้เห็นประวัติการเปลี่ยนแปลงในอดีต ผู้เขียนจึงเห็นด้วยกับประโยชน์ของการสแกน แต่สงสัยว่าข้อมูลจากการสแกนอย่างเดียวทำให้ได้ประวัติศาสตร์ที่สมบูรณ์หรือไม่" },
+            { id: "RW1-09", module: "RW1", domain: "Information and Ideas - Central Ideas", passage: "A materials researcher initially tried to produce identical colors from batches of recycled glass. Slight differences in the glass, however, repeatedly altered the resulting pigments. Several artists collaborating on the project preferred this variability: the pigments allowed them to create effects that standardized commercial products could not easily reproduce. The researcher subsequently began documenting the range of possible colors rather than attempting to eliminate it.", stem: "Which choice best states the main idea of the text?", choices: ["Commercial pigments generally contain more recycled material than experimental pigments do.", "A feature initially treated as a technical problem became valuable for a different purpose.", "Artists can predict the chemical composition of recycled glass more accurately than researchers can.", "Standardizing recycled materials necessarily makes them unsuitable for artistic use."], answer: "B", explanation: "<b>Correct: B</b><br><br>The variability in color was initially a problem for standardization, but artists valued it for unique effects. The researcher then documented the range instead of trying to eliminate it.", explanation_th: "<b>คำตอบที่ถูกต้อง: B</b><br><br>ความแตกต่างของสีเริ่มต้นเป็นปัญหาสำหรับการทำให้เป็นมาตรฐาน แต่ศิลปินเห็นคุณค่าเพราะสร้างเอฟเฟกต์ที่ไม่ซ้ำใคร นักวิจัยจึงบันทึกช่วงสีแทนที่จะขจัดมัน" },
+            { id: "RW1-10", module: "RW1", domain: "Information and Ideas - Evidence", passage: "Researchers observed that leaves with thicker wax layers lost water more slowly than leaves with thinner wax layers. Because the two groups also differed in surface roughness, the researchers proposed that the wax itself—not the roughness—was primarily responsible for the difference in water loss.", stem: "Which finding, if true, would most directly support the researchers' proposal?", choices: ["Plants with thicker wax layers were more common in sunny locations than in shaded locations.", "Surface roughness varied substantially among leaves collected from the same plant.", "Removing wax increased water loss even when the leaves' surface roughness remained unchanged.", "Both groups of leaves lost more water at higher temperatures than at lower temperatures."], answer: "C", explanation: "<b>Correct: C</b><br><br>If removing wax increases water loss while roughness stays the same, this isolates wax as the cause. The other options do not test whether wax or roughness is responsible.", explanation_th: "<b>คำตอบที่ถูกต้อง: C</b><br><br>หากลบชั้นไขออกแล้วน้ำสูญเสียเพิ่มขึ้น ในขณะที่ความหยาบของผิวยังคงเดิม ก็เป็นการแยกปัจจัยว่าไขเป็นต้นเหตุ ตัวเลือกอื่นไม่ได้ทดสอบว่าไขหรือความหยาบมีผลต่อการสูญเสียน้ำ" },
+            { id: "RW1-11", module: "RW1", domain: "Information and Ideas - Evidence", passage: "A student claims that the shopkeeper in the fictional novel The Unfinished Inventory understands his store primarily through spatial memory rather than through written records.", stem: "Which quotation from the novel would most effectively support the student's claim?", choices: ["'Before unlocking the front door, he swept the narrow strip of pavement beneath the window.'", "'He had inherited the store from an uncle whose handwriting still appeared on several labels.'", "'The drawer contained receipts, three broken pencils, and a key that opened no familiar lock.'", "'The ledger insisted that two blue bowls remained, but the empty place beside the flour jars told him otherwise, and he trusted the shelf.'"], answer: "D", explanation: "<b>Correct: D</b><br><br>This quotation directly shows the shopkeeper trusting spatial evidence (the empty shelf) over the written ledger.", explanation_th: "<b>คำตอบที่ถูกต้อง: D</b><br><br>คำพูดนี้แสดงโดยตรงว่าพ่อค้าเชื่อหลักฐานทางพื้นที่ (ชั้นว่าง) มากกว่าบัญชี ledger" },
+            { id: "RW1-12", module: "RW1", domain: "Information and Ideas - Quantitative", passage: "Researchers measured the timing of flowering and pollinator emergence under control and warming conditions. Lower day numbers indicate earlier events. Site A: Flowering control 40, warming 34; Pollinator emergence control 42, warming 41. Site B: Flowering control 36, warming 34; Pollinator emergence control 38, warming 35. Site C: Flowering control 48, warming 47; Pollinator emergence control 49, warming 48.", stem: "Which choice most effectively uses data from the table to support the conclusion that warming increased the interval between flowering and pollinator emergence at Site A more than at either of the other sites?", choices: ["At Site A, the interval increased from 2 days to 7 days, whereas it did not increase at Sites B or C.", "At Site B, flowering and pollinator emergence both occurred earlier under warming conditions than under control conditions.", "At Site C, flowering and pollinator emergence were each delayed by 1 day under warming conditions.", "Under warming conditions, flowering occurred on the same day at Sites A and B."], answer: "A", explanation: "<b>Correct: A</b><br><br>At Site A, the interval was 42 - 40 = 2 days under control and 41 - 34 = 7 days under warming. At B, it decreased from 2 to 1; at C, it stayed at 1.", explanation_th: "<b>คำตอบที่ถูกต้อง: A</b><br><br>ที่ Site A ช่วงเวลาระหว่างการออกดอกและการปรากฏตัวของแมลงผสมเกสร เปลี่ยนจาก 2 วัน (42-40) เป็น 7 วัน (41-34) ที่ Site B ลดจาก 2 เป็น 1 ที่ Site C คงที่ 1 วัน" },
+            { id: "RW1-13", module: "RW1", domain: "Information and Ideas - Inferences", passage: "Environmental DNA from a fish species was detected in water collected near the bottom of a lake, although cameras had recorded the species only near the surface. DNA released near the surface can sink and may remain detectable for several weeks. The researchers therefore cautioned against treating the deep-water DNA detections as conclusive evidence of the fish's location.", stem: "Which inference is best supported by the text?", choices: ["The fish could not survive near the bottom of the lake.", "Camera recordings are always more useful than environmental DNA in studying fish.", "The DNA detections alone do not establish that living members of the species occupied the sampled depth at the time of collection.", "Environmental DNA becomes detectable only after it has moved away from the organism that released it."], answer: "C", explanation: "<b>Correct: C</b><br><br>Because DNA can sink and persist, its presence at a depth does not prove fish were there at the time of collection.", explanation_th: "<b>คำตอบที่ถูกต้อง: C</b><br><br>เนื่องจาก DNA สามารถจมและคงอยู่ได้หลายสัปดาห์ การพบ DNA ที่ความลึกใดไม่ได้พิสูจน์ว่าปลามีชีวิตอยู่ที่ความลึกนั้นในขณะเก็บตัวอย่าง" },
+            { id: "RW1-14", module: "RW1", domain: "Information and Ideas - Evidence", passage: "A translator hypothesized that preserving unusual sentence structures from a source text would make a translation seem more culturally unfamiliar, even when unfamiliar place names were replaced with familiar ones. To test this hypothesis, readers were randomly assigned versions of the same story that differed only in sentence structure; all versions used the same familiar place names.", stem: "Which result would most directly support the translator's hypothesis?", choices: ["Readers who recognized the place names completed both versions more quickly than readers who did not.", "Readers rated the version preserving unusual sentence structures as more culturally unfamiliar than the version using conventional sentence structures.", "Readers gave similar ratings of the main character's likability across the versions.", "Readers reported that the conventional version contained more sentences than they had expected."], answer: "B", explanation: "<b>Correct: B</b><br><br>The hypothesis predicts that unusual sentence structure causes greater perceived cultural unfamiliarity. Choice B reports exactly this effect while place names are controlled.", explanation_th: "<b>คำตอบที่ถูกต้อง: B</b><br><br>สมมติฐานคาดว่าโครงสร้างประโยคที่ไม่ปกติจะทำให้รู้สึกว่าเนื้อหามีความแปลกใหม่ทางวัฒนธรรมมากขึ้น ตัวเลือก B รายงานผลนี้โดยตรงในขณะที่ชื่อสถานที่ถูกควบคุมให้เหมือนกัน" },
+            { id: "RW1-15", module: "RW1", domain: "Information and Ideas - Inferences", passage: "Wind can transport fine mineral grains farther than coarse grains. A deposit containing only fine grains might therefore have traveled a long distance from a source that initially released grains of many sizes. However, some nearby sources release almost exclusively fine grains. Consequently, ______.", stem: "Which choice most logically completes the text?", choices: ["any deposit containing coarse grains must have originated at the nearest available source.", "fine grains are more reliable indicators of source location than coarse grains are.", "transport distance has no effect on the sizes of grains found in a deposit.", "a deposit's fine grain size alone cannot distinguish a distant mixed-grain source from a nearby fine-grain source."], answer: "D", explanation: "<b>Correct: D</b><br><br>Because both distant mixed-grain sources and nearby fine-grain sources can produce fine-grain deposits, fine grain size alone cannot determine which source occurred.", explanation_th: "<b>คำตอบที่ถูกต้อง: D</b><br><br>เนื่องจากทั้งแหล่งที่มาห่างไกลที่มีเม็ดทุกขนาด และแหล่งที่มาใกล้เคียงที่มีเม็ดละเอียด ต่างก็สามารถสร้างชั้นตะกอนที่มีเม็ดละเอียดได้ ดังนั้นขนาดเม็ดละเอียดอย่างเดียวไม่สามารถแยกแหล่งที่มาได้" },
+            { id: "RW1-16", module: "RW1", domain: "Standard English Conventions", passage: "Architects designed a housing complex in a densely built coastal neighborhood to improve natural ventilation. The arrangement of narrow courtyards between the apartment buildings ______ air to circulate without requiring large openings in the street-facing walls.", stem: "Which choice completes the text so that it conforms to the conventions of Standard English?", choices: ["have encouraged", "encourage", "encourages", "were encouraging"], answer: "C", explanation: "<b>Correct: C. encourages</b><br><br>The subject is the singular noun 'arrangement.' The plural nouns 'courtyards' and 'buildings' are inside a prepositional phrase and do not affect agreement.", explanation_th: "<b>คำตอบที่ถูกต้อง: C. encourages</b><br><br>ประธานของประโยคคือคำนามเอกพจน์ 'arrangement' แม้จะมีคำนามพหูพจน์คั่นอยู่ในวลีบุพบท แต่ไม่ทำให้กริยาเปลี่ยนเป็นพหูพจน์" },
+            { id: "RW1-17", module: "RW1", domain: "Standard English Conventions", passage: "A new fabric was developed for outdoor equipment exposed to both perspiration and rain. Its inner fibers absorb moisture ______ however, the outer coating prevents liquid water from entering.", stem: "Which choice completes the text so that it conforms to the conventions of Standard English?", choices: ["readily,", "readily;", "readily", "readily: and"], answer: "B", explanation: "<b>Correct: B. readily;</b><br><br>Two independent clauses are joined by the conjunctive adverb 'however.' A semicolon before 'however' is correct.", explanation_th: "<b>คำตอบที่ถูกต้อง: B. readily;</b><br><br>ประโยคสองประโยคอิสระเชื่อมด้วย conjunctive adverb 'however' ต้องใช้เครื่องหมายอัฒภาค (;) ก่อน however" },
+            { id: "RW1-18", module: "RW1", domain: "Standard English Conventions", passage: "The team installed the first sensor in 2012. By the time a second sensor was added in 2018, the first ______ more than two million measurements.", stem: "Which choice completes the text so that it conforms to the conventions of Standard English?", choices: ["has collected", "collects", "had collected", "will collect"], answer: "C", explanation: "<b>Correct: C. had collected</b><br><br>The collection occurred before another past event (the addition of the second sensor in 2018). The past perfect is required.", explanation_th: "<b>คำตอบที่ถูกต้อง: C. had collected</b><br><br>การเก็บข้อมูลเกิดขึ้นก่อนเหตุการณ์ในอดีตอีกเหตุการณ์หนึ่ง (การติดตั้งเซ็นเซอร์ตัวที่สองในปี 2018) ดังนั้นต้องใช้ past perfect 'had collected'" },
+            { id: "RW1-19", module: "RW1", domain: "Standard English Conventions", passage: "A study examined why otherwise similar forest plots experienced different daily temperature fluctuations. After comparing measurements from all twelve sites, ______", stem: "Which choice completes the text so that it conforms to the conventions of Standard English?", choices: ["the smaller variation in soil temperature surprised the researchers.", "an explanation involving tree cover seemed plausible to the researchers.", "the differences in tree cover were identified as a possible explanation.", "the researchers attributed much of the temperature variation to differences in tree cover."], answer: "D", explanation: "<b>Correct: D</b><br><br>The introductory phrase must logically describe the subject that follows. Only the researchers can compare measurements.", explanation_th: "<b>คำตอบที่ถูกต้อง: D</b><br><br>วลีนำ 'After comparing measurements...' ต้องอธิบายประธานที่ตามมา มีเพียง researchers เท่านั้นที่สามารถเปรียบเทียบการวัดได้" },
+            { id: "RW1-20", module: "RW1", domain: "Standard English Conventions", passage: "Two curators independently examined a single painting before a planned exhibition. The ______ reports disagreed about the ______ age but reached similar conclusions about its materials.", stem: "Which choice completes the text so that it conforms to the conventions of Standard English?", choices: ["curators' / painting's", "curator's / paintings'", "curators / painting's", "curators' / paintings"], answer: "A", explanation: "<b>Correct: A. curators' / painting's</b><br><br>Two curators require the plural possessive 'curators'.' A single painting requires the singular possessive 'painting's.'", explanation_th: "<b>คำตอบที่ถูกต้อง: A</b><br><br>curators สองคนต้องใช้รูป possessive พหูพจน์ curators' ภาพวาดหนึ่งภาพต้องใช้รูป possessive เอกพจน์ painting's" },
+            { id: "RW1-21", module: "RW1", domain: "Standard English Conventions", passage: "The observatory's newest instrument, a spectrometer designed to distinguish closely spaced features in stellar ______ can detect differences that older instruments missed. Researchers use such measurements to compare stars with different chemical compositions.", stem: "Which choice completes the text so that it conforms to the conventions of Standard English?", choices: ["spectra;", "spectra:", "spectra", "spectra,"], answer: "D", explanation: "<b>Correct: D. spectra,</b><br><br>The nonessential appositive must be set off by two commas.", explanation_th: "<b>คำตอบที่ถูกต้อง: D. spectra,</b><br><br>appositive ที่ไม่จำเป็นต้องคั่นด้วยจุลภาคทั้งสองข้าง" },
+            { id: "RW1-22", module: "RW1", domain: "Standard English Conventions", passage: "Unusual readings are common during fieldwork. The team's protocol calls for comparing unexpected measurements with independent observations rather than ______ every discrepancy to equipment failure.", stem: "Which choice completes the text so that it conforms to the conventions of Standard English?", choices: ["attributes", "attributed", "attributing", "to attribute"], answer: "C", explanation: "<b>Correct: C. attributing</b><br><br>Parallel structure: 'calls for comparing ... rather than attributing ...'", explanation_th: "<b>คำตอบที่ถูกต้อง: C. attributing</b><br><br>โครงสร้างคู่ขนาน: 'calls for comparing ... rather than attributing ...'" },
+            { id: "RW1-23", module: "RW1", domain: "Expression of Ideas - Transitions", passage: "A fungus that accounted for only a small proportion of the organisms in a soil sample performed most of the decomposition measured in the sample. ______ numerical abundance alone may be a poor indicator of an organism's contribution to this process.", stem: "Which choice completes the text with the most logical transition?", choices: ["Thus,", "Nevertheless,", "Meanwhile,", "For instance,"], answer: "A", explanation: "<b>Correct: A. Thus</b><br><br>The second sentence draws a conclusion from the example.", explanation_th: "<b>คำตอบที่ถูกต้อง: A. Thus</b><br><br>ประโยคที่สองสรุปข้อคิดจากตัวอย่าง" },
+            { id: "RW1-24", module: "RW1", domain: "Expression of Ideas - Transitions", passage: "The experimental insulation weighed 40% less than the conventional material, making it attractive for applications in which weight is a concern. ______ laboratory tests showed that it transmitted substantially more heat under the same conditions.", stem: "Which choice completes the text with the most logical transition?", choices: ["Therefore,", "However,", "Similarly,", "Specifically,"], answer: "B", explanation: "<b>Correct: B. However</b><br><br>The second sentence contrasts a benefit with a drawback.", explanation_th: "<b>คำตอบที่ถูกต้อง: B. However</b><br><br>ประโยคที่สองตัดกับประโยคแรก: ข้อดีกับข้อเสีย" },
+            { id: "RW1-25", module: "RW1", domain: "Expression of Ideas - Transitions", passage: "The index measures how evenly residents are distributed among a town's neighborhoods, not how many residents the town contains. ______ two towns with very different populations can receive the same index score if their residents are distributed in similar proportions.", stem: "Which choice completes the text with the most logical transition?", choices: ["Nevertheless,", "Instead,", "For example,", "Eventually,"], answer: "C", explanation: "<b>Correct: C. For example</b><br><br>The second sentence gives a specific example that illustrates the definition.", explanation_th: "<b>คำตอบที่ถูกต้อง: C. For example</b><br><br>ประโยคที่สองให้ตัวอย่างเฉพาะเพื่ออธิบายความหมายของดัชนี" },
+            { id: "RW1-26", module: "RW1", domain: "Expression of Ideas - Synthesis", passage: "Notes: Researchers monitored two planted roofs during the same storm. Roof A had a growing-medium depth of 12 cm. Roof B had a growing-medium depth of 20 cm. Roof A reduced runoff by 28%. Roof B reduced runoff by 41%.", stem: "The student wants to compare the roofs' growing-medium depths and runoff reductions. Which choice most effectively uses relevant information from the notes to accomplish this goal?", choices: ["Researchers monitored runoff from two planted roofs during a single storm.", "During the same storm, the roof with a 20 cm growing medium reduced runoff by 41%, compared with 28% for the roof with a 12 cm growing medium.", "Roof A's 20 cm growing medium reduced runoff more than Roof B's 12 cm growing medium did.", "The study proved that increasing any roof's growing-medium depth to 20 cm will reduce runoff by exactly 41%."], answer: "B", explanation: "<b>Correct: B</b><br><br>This choice accurately compares both depths and both runoff reductions.", explanation_th: "<b>คำตอบที่ถูกต้อง: B</b><br><br>ตัวเลือกนี้เปรียบเทียบทั้งความลึกของ growing medium และอัตราการลด runoff ได้ถูกต้อง" },
+            { id: "RW1-27", module: "RW1", domain: "Expression of Ideas - Synthesis", passage: "Notes: Sound artist Elian Voss made 24 recordings in a disused train station. The recordings included ventilation hums, loose shutters, and vibrating pipes. Voss removed intelligible speech and station announcements. Voss layered the remaining sounds into a musical composition. The work invites listeners to experience ordinary infrastructure as a source of music.", stem: "The student wants to explain the artistic purpose of Voss's project. Which choice most effectively uses relevant information from the notes to accomplish this goal?", choices: ["Voss collected 24 recordings, some of which originally included intelligible speech.", "The disused station contained ventilation equipment, shutters, and pipes.", "Voss's composition reconstructs the precise sequence of announcements once heard in the station.", "By arranging the station's mechanical sounds into a composition, Voss encourages listeners to hear everyday infrastructure as music."], answer: "D", explanation: "<b>Correct: D</b><br><br>This choice explains the intended artistic effect.", explanation_th: "<b>คำตอบที่ถูกต้อง: D</b><br><br>ตัวเลือกนี้อธิบายจุดประสงค์ทางศิลปะ" },
+
+            { id: "RW2-01", module: "RW2", domain: "Craft and Structure - Words in Context", passage: "The archive's original classification system placed every document into one of six categories. As researchers encountered items that crossed those boundaries, they revised the categories rather than forcing the documents to fit. Their approach treated the classification system not as ______ but as responsive to the materials it was intended to describe.", stem: "Which choice completes the text with the most logical and precise word or phrase?", choices: ["comprehensive", "provisional", "intelligible", "immutable"], answer: "D", explanation: "<b>Correct: D. immutable</b><br><br>'Immutable' means unchangeable. The researchers revised the categories, showing they did not treat the system as fixed.", explanation_th: "<b>คำตอบที่ถูกต้อง: D. immutable</b><br><br>Immutable หมายถึงไม่สามารถเปลี่ยนแปลงได้ นักวิจัยแก้ไขหมวดหมู่ แสดงว่าไม่ได้ถือว่าระบบเป็นสิ่งคงที่" },
+            { id: "RW2-02", module: "RW2", domain: "Craft and Structure - Words in Context", passage: "Critics noted that the model could be adjusted after the fact to fit almost any observed outcome. Its apparent success therefore reflected its ability to ______ new observations, not necessarily its ability to predict them.", stem: "Which choice completes the text with the most logical and precise word or phrase?", choices: ["corroborate", "accommodate", "anticipate", "preclude"], answer: "B", explanation: "<b>Correct: B. accommodate</b><br><br>'Accommodate' means to adapt to new information. The model fits past observations but does not necessarily predict future ones.", explanation_th: "<b>คำตอบที่ถูกต้อง: B. accommodate</b><br><br>Accommodate หมายถึงปรับตัวเข้ากับข้อมูลใหม่ โมเดลพอดีกับข้อมูลในอดีตแต่อาจไม่ได้ทำนายอนาคต" },
+            { id: "RW2-03", module: "RW2", domain: "Craft and Structure - Words in Context", passage: "Rather than displaying early and late works in separate rooms, the curator placed them side by side, emphasizing recurring shapes and materials. The arrangement sought to ______ the sharp division that earlier exhibitions had drawn between the artist's supposedly distinct creative periods.", stem: "Which choice completes the text with the most logical and precise word or phrase?", choices: ["delineate", "accentuate", "efface", "codify"], answer: "C", explanation: "<b>Correct: C. efface</b><br><br>'Efface' means to erase or diminish. Placing early and late works together weakens the sharp division.", explanation_th: "<b>คำตอบที่ถูกต้อง: C. efface</b><br><br>Efface หมายถึงลบหรือลดทอน การวางผลงานช่วงต้นและปลายร่วมกันทำให้เส้นแบ่งระหว่างช่วงสร้างสรรค์เบาบางลง" },
+            { id: "RW2-04", module: "RW2", domain: "Craft and Structure - Text Structure", passage: "Differences in the grooves on carved stone vessels have often been attributed entirely to differences in the tools used to make them. Yet vessels made with the same tools within a single workshop show groove patterns that vary systematically with the hardness of the stone. A satisfactory account of those patterns must therefore consider both the tools and the material being worked.", stem: "Which choice best describes the function of the second sentence in the text as a whole?", choices: ["It presents an observation that challenges an explanation treating tools as the sole relevant factor.", "It provides evidence that different workshops used identical carving techniques.", "It explains why stone hardness cannot be measured reliably from finished vessels.", "It introduces an example that confirms the sufficiency of the traditional explanation."], answer: "A", explanation: "<b>Correct: A</b><br><br>The second sentence shows that groove patterns vary with stone hardness even when the same tools are used.", explanation_th: "<b>คำตอบที่ถูกต้อง: A</b><br><br>ประโยคที่สองแสดงว่ารูปแบบร่องหินเปลี่ยนไปตามความแข็งของหินแม้ใช้เครื่องมือเดียวกัน" },
+            { id: "RW2-05", module: "RW2", domain: "Craft and Structure - Text Structure", passage: "A museum's replicas of woven baskets initially disappointed visitors who expected flawless copies. The replicas intentionally preserved loose strands and partially completed sections, however, allowing visitors to see decisions that the finished originals concealed. Instead of imitating only the final appearance of the baskets, the replicas made stages of construction available for inspection.", stem: "Which choice best states the main purpose of the text?", choices: ["To argue that replicas are more aesthetically successful than the objects they reproduce", "To explain why visitors generally prefer incomplete objects to finished ones", "To describe a failed attempt to reproduce a traditional manufacturing technique", "To explain how apparently imperfect replicas can reveal aspects of a production process"], answer: "D", explanation: "<b>Correct: D</b><br><br>The replicas' apparent imperfections are intentional features that reveal construction stages.", explanation_th: "<b>คำตอบที่ถูกต้อง: D</b><br><br>ความไม่สมบูรณ์ของ replica เป็นลักษณะที่ตั้งใจไว้เพื่อเผยให้เห็นขั้นตอนการสร้าง" },
+            { id: "RW2-06", module: "RW2", domain: "Craft and Structure - Cross-Text", passage: "Text 1: Genre labels help readers direct their attention. Someone approaching a work as a mystery may notice a casually mentioned object that would seem unimportant in a family chronicle. Such labels can therefore provide useful expectations without determining every aspect of interpretation. Text 2: In an experiment, readers received the same ambiguous story under different genre labels. Their descriptions emphasized different features of the story depending on the label. The labels did not merely describe a stable reading experience; they helped shape that experience.", stem: "Based on the texts, both authors would most likely agree with which statement?", choices: ["Genre labels prevent readers from forming interpretations that differ from an author's intentions.", "Genre labels can influence which features of a work readers consider important.", "Ambiguous stories cannot be assigned genre labels without making them misleading.", "Readers understand stories best when they are not given any information about genre."], answer: "B", explanation: "<b>Correct: B</b><br><br>Both texts state that genre labels influence what readers notice or emphasize.", explanation_th: "<b>คำตอบที่ถูกต้อง: B</b><br><br>ทั้งสองข้อความบอกว่าป้ายประเภทวรรณกรรมมีอิทธิพลต่อสิ่งที่ผู้อ่านสังเกตหรือเน้น" },
+            { id: "RW2-07", module: "RW2", domain: "Craft and Structure - Cross-Text", passage: "Text 1: Shortening an explanatory article should generally improve comprehension because readers have fewer words to process. Editors can therefore make difficult material more accessible primarily by reducing its length. Text 2: When participants were given equal reading time, they answered inference questions more accurately after reading a longer explanation than after reading a shortened version. The shorter version omitted sentences connecting the explanation's major ideas, even though it retained the same technical terms and central claims.", stem: "How would the author of Text 2 most likely respond to the claim in Text 1?", choices: ["By agreeing that technical vocabulary is the only meaningful obstacle to comprehension", "By suggesting that the longer version succeeded because participants were allowed more time to read it", "By arguing that the effect of shortening depends partly on whether removed material helps readers connect ideas", "By concluding that editors should increase the length of every explanatory article"], answer: "C", explanation: "<b>Correct: C</b><br><br>Text 2 shows that omitting connecting sentences harmed inference accuracy, so shortening can hurt when it removes connecting material.", explanation_th: "<b>คำตอบที่ถูกต้อง: C</b><br><br>ข้อความ 2 แสดงว่าการลบประโยคที่เชื่อมโยงความคิดหลักทำให้การตอบคำถาม inference แย่ลง ดังนั้นการย่ออาจทำร้ายความเข้าใจหากลบประโยคเชื่อมโยง" },
+            { id: "RW2-08", module: "RW2", domain: "Information and Ideas - Central Ideas", passage: "A coastal reserve was established around areas where certain fish had historically gathered. As water temperatures changed, the fish began gathering elsewhere, but the reserve's boundaries remained fixed. Researchers proposed seasonal protection zones triggered by observations of fish movements. They also noted that such zones would require reliable monitoring and clear communication with people using the coast.", stem: "Which choice best states the main idea of the text?", choices: ["Fixed reserve boundaries are always ineffective because fish movements are inherently unpredictable.", "Changing fish distributions may justify more flexible protection zones, although implementing them presents practical demands.", "Seasonal protection zones eliminate the need to study historical fish distributions.", "Reliable monitoring is possible only when reserve boundaries remain unchanged."], answer: "B", explanation: "<b>Correct: B</b><br><br>The text presents both a reason for flexible zones and practical demands.", explanation_th: "<b>คำตอบที่ถูกต้อง: B</b><br><br>ข้อความให้ทั้งเหตุผลสนับสนุนเขตป้องกันที่ยืดหยุ่นและความท้าทายเชิงปฏิบัติ" },
+            { id: "RW2-09", module: "RW2", domain: "Information and Ideas - Evidence", passage: "A coating allowed an enzyme to remain active longer at high temperatures. Researchers hypothesized that the coating worked by preventing the enzyme from unfolding, a structural change usually associated with loss of activity.", stem: "Which finding, if true, would most directly weaken this hypothesis?", choices: ["Structural measurements showed that coated and uncoated enzymes unfolded at the same rate, although the coated enzyme remained active longer.", "At low temperatures, the coated and uncoated enzymes had similar activity levels.", "Increasing the coating's thickness beyond a certain point provided no additional benefit.", "The coated enzyme was more expensive to produce than the uncoated enzyme."], answer: "A", explanation: "<b>Correct: A</b><br><br>If coated and uncoated enzymes unfold at the same rate, preventing unfolding cannot explain the activity benefit.", explanation_th: "<b>คำตอบที่ถูกต้อง: A</b><br><br>หากเอนไซม์ที่เคลือบและไม่เคลือบคลายตัวในอัตราเท่ากัน การป้องกันการคลายตัวจะไม่สามารถอธิบายว่าทำไมเอนไซม์ที่เคลือบมีความคงทนของกิจกรรมได้นานกว่า" },
+            { id: "RW2-10", module: "RW2", domain: "Information and Ideas - Inferences", passage: "Leila had labeled the contents of every drawer: fasteners, cutting tools, measuring tools. Her mother's worn awl lay alone on the table. 'Piercing tool,' she wrote on a fresh card, then crossed the words out. The description was accurate, but it omitted the evenings when the awl had passed between them over a half-finished bag. She placed the blank card beside it and closed the cabinet.", stem: "Which inference about Leila is best supported by the text?", choices: ["She recognizes that an object's functional classification may fail to capture its personal significance.", "She is unable to determine the original purpose of an unfamiliar tool.", "She believes that accurately labeled objects are less useful than unlabeled ones.", "She intends to abandon the entire organizational system because its categories overlap."], answer: "A", explanation: "<b>Correct: A</b><br><br>Leila knows the awl is a piercing tool, but this label misses its personal meaning.", explanation_th: "<b>คำตอบที่ถูกต้อง: A</b><br><br>ไลลารู้ว่า awl เป็นเครื่องมือเจาะรู แต่ป้ายกำกับนั้นขาดความหมายส่วนตัว" },
+            { id: "RW2-11", module: "RW2", domain: "Information and Ideas - Quantitative", passage: "Researchers tested whether a hormone promotes seed germination through a pathway blocked by an inhibitor. Treatment - No hormone or inhibitor: Warm 74%, Cold 30%. Hormone only: Warm 76%, Cold 70%. Inhibitor only: Warm 20%, Cold 18%. Hormone and inhibitor: Warm 22%, Cold 19%.", stem: "Which choice most effectively uses data from the table to support the hypothesis that the hormone's germination-promoting effect depends on the pathway blocked by the inhibitor?", choices: ["Under warm conditions, 74% of untreated seeds germinated, compared with 30% under cold conditions.", "Under both temperature conditions, some seeds germinated even when the inhibitor was present.", "Under cold conditions, adding the hormone increased germination from 30% to 70% without the inhibitor but only from 18% to 19% with it.", "With the hormone alone, germination was 6 percentage points higher under warm conditions than under cold conditions."], answer: "C", explanation: "<b>Correct: C</b><br><br>Under cold conditions, the hormone increased germination by 40 percentage points without the inhibitor but only by 1 point with it.", explanation_th: "<b>คำตอบที่ถูกต้อง: C</b><br><br>ภายใต้สภาพหนาว ฮอร์โมนเพิ่มการงอกจาก 30% เป็น 70% เมื่อไม่มี inhibitor แต่เพิ่มเพียง 1% เมื่อมี inhibitor" },
+            { id: "RW2-12", module: "RW2", domain: "Information and Ideas - Quantitative", passage: "A benchmark for image classification contains 90% typical images and 10% atypical images. Image group - Typical: Original classifier 96%, Revised classifier 94%. Atypical: Original classifier 60%, Revised classifier 84%. A researcher notes that improvement on a small subgroup can appear modest when summarized across the entire benchmark.", stem: "Which choice most effectively uses the data to illustrate the researcher's point?", choices: ["The revised classifier improved accuracy for both image groups, but the improvement was larger for typical images.", "Overall accuracy rose by only 0.6 percentage points, despite a 24-percentage-point gain on atypical images.", "Overall accuracy rose by 24 percentage points because atypical-image accuracy increased from 60% to 84%.", "The two classifiers had identical overall accuracy because one improved atypical-image performance while the other performed better on typical images."], answer: "B", explanation: "<b>Correct: B</b><br><br>Overall original accuracy = 92.4%. Revised = 93.0%. Gain is 0.6 percentage points even though atypical images improved by 24 points.", explanation_th: "<b>คำตอบที่ถูกต้อง: B</b><br><br>ความแม่นยำรวมเดิม = 92.4% ใหม่ = 93.0% เพิ่มขึ้นเพียง 0.6% แม้ภาพ atypical จะเพิ่ม 24%" },
+            { id: "RW2-13", module: "RW2", domain: "Information and Ideas - Inferences", passage: "A model predicts that, with other conditions held constant, larger islands support more species and more isolated islands support fewer species. Researchers found that a large, highly isolated island supported fewer species than a smaller island close to a mainland. This observation does not necessarily contradict the model because ______.", stem: "Which choice most logically completes the text?", choices: ["the model predicts that island size and isolation always have effects of equal magnitude.", "a larger island must be more isolated than any smaller island in the same region.", "the model applies only to islands with identical numbers of species.", "the effect of greater isolation could outweigh the effect of greater area."], answer: "D", explanation: "<b>Correct: D</b><br><br>Both island size and isolation changed, and their effects oppose each other.", explanation_th: "<b>คำตอบที่ถูกต้อง: D</b><br><br>ทั้งขนาดเกาะและความโดดเดี่ยวเปลี่ยนแปลงในการเปรียบเทียบ และผลกระทบตรงกันข้าม" },
+            { id: "RW2-14", module: "RW2", domain: "Information and Ideas - Inferences", passage: "In an observational study of forty offices, offices with more indoor plants tended to have higher employee productivity. In a later randomized trial, adding plants to previously plant-free offices produced no measurable productivity increase. The researchers suggested that, in the observational study, the presence of plants might have reflected other workplace characteristics, such as employees' control over their surroundings.", stem: "Which conclusion is best supported by the text?", choices: ["The observed association between plants and productivity does not by itself show that adding plants increases productivity.", "Employee control over workplace surroundings was conclusively established as the cause of higher productivity.", "Indoor plants necessarily reduce productivity when employees cannot choose them.", "Randomized trials cannot provide useful evidence about workplace productivity."], answer: "A", explanation: "<b>Correct: A</b><br><br>The randomized trial found no effect of adding plants, so the association may have been caused by other factors.", explanation_th: "<b>คำตอบที่ถูกต้อง: A</b><br><br>การทดลองแบบสุ่มพบว่าการเพิ่มต้นไม้ไม่มีผลต่อ productivity ดังนั้นความสัมพันธ์อาจเกิดจากปัจจัยอื่น" },
+            { id: "RW2-15", module: "RW2", domain: "Standard English Conventions", passage: "The archive receives contributions from several institutions. To reduce inconsistencies, the committee recommends that every new entry ______ by a second researcher before publication.", stem: "Which choice completes the text so that it conforms to the conventions of Standard English?", choices: ["is reviewed", "was reviewed", "be reviewed", "has been reviewed"], answer: "C", explanation: "<b>Correct: C. be reviewed</b><br><br>After recommendation verbs, use the mandative subjunctive: 'be reviewed.'", explanation_th: "<b>คำตอบที่ถูกต้อง: C. be reviewed</b><br><br>หลังกริยาแสดงคำแนะนำ ใช้ mandative subjunctive ซึ่งเป็นรูป base form 'be reviewed'" },
+            { id: "RW2-16", module: "RW2", domain: "Standard English Conventions", passage: "Researchers tested several materials under controlled laboratory conditions. The results revealed an unexpected ______ regardless of temperature, specimens with the roughest surfaces retained the most moisture.", stem: "Which choice completes the text so that it conforms to the conventions of Standard English?", choices: ["pattern,", "pattern:", "pattern and", "pattern; although"], answer: "B", explanation: "<b>Correct: B. pattern:</b><br><br>A complete clause introduces an explanation, so a colon is correct.", explanation_th: "<b>คำตอบที่ถูกต้อง: B. pattern:</b><br><br>ประโยคอิสระที่สมบูรณ์นำไปสู่การอธิบาย pattern ต้องใช้ colon" },
+            { id: "RW2-17", module: "RW2", domain: "Standard English Conventions", passage: "Both research groups collected thousands of observations. What distinguishes the newer measurements from the earlier ones ______ not their quantity but their consistency across independent instruments.", stem: "Which choice completes the text so that it conforms to the conventions of Standard English?", choices: ["are", "is", "were", "have been"], answer: "B", explanation: "<b>Correct: B. is</b><br><br>The subject is the singular nominal clause.", explanation_th: "<b>คำตอบที่ถูกต้อง: B. is</b><br><br>ประธานคืออนุประโยคเอกพจน์ 'What distinguishes...' ต้องใช้กริยาเอกพจน์ 'is'" },
+            { id: "RW2-18", module: "RW2", domain: "Standard English Conventions", passage: "Regional planners initially relied on an incomplete set of household surveys. The revised estimate—based on surveys completed in June ______ is nearly 15% higher than the preliminary figure.", stem: "Which choice completes the text so that it conforms to the conventions of Standard English?", choices: ["and July—", "and July,", "and July;", "and July"], answer: "A", explanation: "<b>Correct: A. and July—</b><br><br>The parenthetical phrase must close with an em dash.", explanation_th: "<b>คำตอบที่ถูกต้อง: A. and July—</b><br><br>วลีคั่นขึ้นต้นด้วย em dash ต้องปิดท้ายด้วย em dash เช่นกัน" },
+            { id: "RW2-19", module: "RW2", domain: "Standard English Conventions", passage: "The claim that a sufficiently detailed map can be entirely neutral ______ the choices involved in selecting, organizing, and labeling geographic information.", stem: "Which choice completes the text so that it conforms to the conventions of Standard English?", choices: [", overlooks", "overlooks", "; overlooks", ": overlooks"], answer: "B", explanation: "<b>Correct: B. overlooks</b><br><br>No punctuation should separate the long subject from its verb.", explanation_th: "<b>คำตอบที่ถูกต้อง: B. overlooks</b><br><br>ไม่ควรมีเครื่องหมายวรรคตอนคั่นระหว่างประธานยาวกับกริยา 'overlooks'" },
+            { id: "RW2-20", module: "RW2", domain: "Standard English Conventions", passage: "Engineers compared two types of exterior panels for use on buildings. Under identical lighting conditions, the reflectivity of the coated panels was greater than ______ uncoated panels.", stem: "Which choice completes the text so that it conforms to the conventions of Standard English?", choices: ["the", "those of the", "these", "that of the"], answer: "D", explanation: "<b>Correct: D. that of the</b><br><br>The comparison is between reflectivities. 'That' replaces the singular 'reflectivity.'", explanation_th: "<b>คำตอบที่ถูกต้อง: D. that of the</b><br><br>การเปรียบเทียบต้องเป็นระหว่าง reflectivity กับ reflectivity 'that' แทนคำนามเอกพจน์ 'reflectivity'" },
+            { id: "RW2-21", module: "RW2", domain: "Standard English Conventions", passage: "The expedition's final report lists twelve previously unmapped streams, seven of them ______ into a single valley. Several of these streams are absent even from the region's most detailed existing maps.", stem: "Which choice completes the text so that it conforms to the conventions of Standard English?", choices: ["flow", "flowed", "have flowed", "flowing"], answer: "D", explanation: "<b>Correct: D. flowing</b><br><br>'Seven of them flowing...' is an absolute phrase using a participle.", explanation_th: "<b>คำตอบที่ถูกต้อง: D. flowing</b><br><br>'Seven of them flowing into a single valley' เป็นวลี absolute ใช้ participle" },
+            { id: "RW2-22", module: "RW2", domain: "Expression of Ideas - Transitions", passage: "Some critics interpreted the study's statistically nonsignificant result as proof that the treatment had no effect. ______ such a result can also occur when a study lacks enough observations to distinguish a small effect from random variation.", stem: "Which choice completes the text with the most logical transition?", choices: ["Accordingly,", "For example,", "Nevertheless,", "In other words,"], answer: "C", explanation: "<b>Correct: C. Nevertheless</b><br><br>The second sentence challenges the critics' interpretation.", explanation_th: "<b>คำตอบที่ถูกต้อง: C. Nevertheless</b><br><br>ประโยคที่สองท้าทายการตีความของนักวิจารณ์" },
+            { id: "RW2-23", module: "RW2", domain: "Expression of Ideas - Transitions", passage: "A surface's absorption of incoming radiation affects how quickly it warms. ______ its emission of radiation affects how quickly it loses heat. Evaluating thermal performance therefore requires considering both properties.", stem: "Which choice completes the text with the most logical transition?", choices: ["Consequently,", "Instead,", "For instance,", "Moreover,"], answer: "D", explanation: "<b>Correct: D. Moreover</b><br><br>The second sentence adds another relevant property.", explanation_th: "<b>คำตอบที่ถูกต้อง: D. Moreover</b><br><br>ประโยคที่สองเพิ่มคุณสมบัติที่เกี่ยวข้องอีกประการ" },
+            { id: "RW2-24", module: "RW2", domain: "Expression of Ideas - Transitions", passage: "A repeated arrangement of stones might appear to indicate deliberate construction. Simulations, however, show that similar arrangements can emerge frequently through chance under the site's physical conditions. ______ the arrangement alone cannot establish that someone intentionally created it.", stem: "Which choice completes the text with the most logical transition?", choices: ["Therefore,", "Conversely,", "Meanwhile,", "Similarly,"], answer: "A", explanation: "<b>Correct: A. Therefore</b><br><br>The simulations support the conclusion that the arrangement alone is not enough.", explanation_th: "<b>คำตอบที่ถูกต้อง: A. Therefore</b><br><br>การจำลองสนับสนุนข้อสรุปว่าการจัดเรียงอย่างเดียวไม่เพียงพอ" },
+            { id: "RW2-25", module: "RW2", domain: "Expression of Ideas - Synthesis", passage: "Notes: An initial soil study analyzed 80 samples. A follow-up study analyzed 480 samples. All samples in both studies came from the same agricultural site. The follow-up study improved estimates for that site. The studies did not test whether the findings applied to other soil types or locations.", stem: "The student wants to identify a limitation that remained despite the larger follow-up study. Which choice most effectively uses relevant information from the notes to accomplish this goal?", choices: ["Although the follow-up study used more samples, its single-site design still left the findings' applicability to other locations untested.", "Increasing the sample size allowed researchers to improve estimates for the agricultural site.", "The follow-up study analyzed six times as many soil samples as the initial study.", "Because the follow-up study included 480 samples, its conclusions applied to every soil type."], answer: "A", explanation: "<b>Correct: A</b><br><br>This choice identifies the remaining limitation: all samples came from one site.", explanation_th: "<b>คำตอบที่ถูกต้อง: A</b><br><br>ตัวเลือกนี้ระบุข้อจำกัดที่เหลืออยู่: ตัวอย่างทั้งหมดมาจากไซต์เดียว" },
+            { id: "RW2-26", module: "RW2", domain: "Expression of Ideas - Synthesis", passage: "Notes: A lithophone produces sound when pieces of stone are struck. A xylophone produces sound when wooden bars are struck. Both instruments are classified as idiophones. In an idiophone, the instrument's body itself vibrates to produce sound. Different materials contribute to the instruments' different sound qualities.", stem: "The student wants to explain to readers unfamiliar with the term why both instruments are classified as idiophones. Which choice most effectively uses relevant information from the notes to accomplish this goal?", choices: ["Lithophones use stone, whereas xylophones use wood, producing different sound qualities.", "Xylophones and lithophones differ in the materials from which their sounding parts are made.", "Both instruments are idiophones because their own bodies—stone pieces or wooden bars—vibrate to produce sound when struck.", "Idiophones include many instruments, and the lithophone and xylophone have contrasting sound qualities."], answer: "C", explanation: "<b>Correct: C</b><br><br>This choice defines 'idiophone' and connects it to both instruments.", explanation_th: "<b>คำตอบที่ถูกต้อง: C</b><br><br>ตัวเลือกนี้อธิบายความหมายของ idiophone และเชื่อมโยงกับเครื่องดนตรีทั้งสอง" },
+            { id: "RW2-27", module: "RW2", domain: "Expression of Ideas - Synthesis", passage: "Notes: A pilot study compared two detection protocols. Each protocol was tested on the same 10 target events. Protocol A detected 6 of the 10 events. Protocol B detected 8 of the 10 events. The study used a small, nonrandom sample. The researchers did not establish whether the difference would persist in a larger, representative sample.", stem: "The student wants to report the numerical difference without overstating its implications. Which choice most effectively uses relevant information from the notes to accomplish this goal?", choices: ["Protocol B is universally more accurate because it detected two more events than Protocol A.", "Protocol A detected only six events, showing that it cannot be useful in any setting.", "The protocols were equally effective because neither detected all ten target events.", "Protocol B detected 8 of 10 events, compared with 6 of 10 for Protocol A, but the pilot did not establish whether that advantage would extend to a larger, representative sample."], answer: "D", explanation: "<b>Correct: D</b><br><br>This choice reports the numerical difference and notes the study's limitation.", explanation_th: "<b>คำตอบที่ถูกต้อง: D</b><br><br>ตัวเลือกนี้รายงานความแตกต่างตัวเลขพร้อมระบุข้อจำกัดของการศึกษา" },
+
+            { id: "M1-01", module: "M1", domain: "Algebra - Linear Equations", passage: "What value of x satisfies the equation below?", stem: "5(2x - 3) - 2(x + 4) = 3x + 12", choices: ["5", "6", "7", "8"], answer: "C", explanation: "<b>Correct: C. 7</b><br><br>Expand: 10x - 15 - 2x - 8 = 3x + 12<br>8x - 23 = 3x + 12<br>5x = 35<br>x = 7.", explanation_th: "<b>คำตอบที่ถูกต้อง: C. 7</b><br><br>ขยาย: 10x - 15 - 2x - 8 = 3x + 12<br>8x - 23 = 3x + 12<br>5x = 35<br>x = 7" },
+            { id: "M1-02", module: "M1", domain: "Algebra - Linear Functions", passage: "The linear function f satisfies f(3) = 17 and f(8) = 37.", stem: "What is f(0)?", choices: ["4", "5", "8", "12"], answer: "B", explanation: "<b>Correct: B. 5</b><br><br>Slope = 4. Using point (3,17): b = 5.", explanation_th: "<b>คำตอบที่ถูกต้อง: B. 5</b><br><br>ความชัน = 4 ใช้จุด (3,17): b = 5" },
+            { id: "M1-03", module: "M1", domain: "Algebra - Systems of Equations", passage: "At a museum, 3 adult tickets and 2 student tickets cost $94, while 2 adult tickets and 5 student tickets cost $114.", stem: "How much more does an adult ticket cost than a student ticket?", choices: ["$6", "$14", "$22", "$8"], answer: "D", explanation: "<b>Correct: D. $8</b><br><br>Solving gives adult = $22, student = $14. Difference = $8.", explanation_th: "<b>คำตอบที่ถูกต้อง: D. $8</b><br><br>แก้สมการได้ ผู้ใหญ่ = $22 นักเรียน = $14 ความต่าง = $8" },
+            { id: "M1-04", module: "M1", domain: "Problem Solving - Percentages", passage: "The price of an item was increased by 20% and then decreased by 25% of the increased price. The final price was $270.", stem: "What was the original price?", choices: ["$300", "$288", "$324", "$360"], answer: "A", explanation: "<b>Correct: A. $300</b><br><br>Multiplier = 1.20 × 0.75 = 0.90. Original = 270/0.90 = 300.", explanation_th: "<b>คำตอบที่ถูกต้อง: A. $300</b><br><br>ตัวคูณ = 1.20 × 0.75 = 0.90 ราคาเดิม = 270/0.90 = 300" },
+            { id: "M1-05", module: "M1", domain: "Advanced Math - Quadratic Functions", passage: "The function f is defined by f(x) = x² - 10x + 31.", stem: "What is the minimum value of f(x)?", choices: ["5", "6", "10", "31"], answer: "B", explanation: "<b>Correct: B. 6</b><br><br>f(x) = (x - 5)² + 6. Minimum is 6.", explanation_th: "<b>คำตอบที่ถูกต้อง: B. 6</b><br><br>f(x) = (x - 5)² + 6 ค่าต่ำสุดคือ 6" },
+            { id: "M1-06", module: "M1", domain: "Geometry - Circles", passage: "A chord of a circle has length 24 cm. The perpendicular distance from the center of the circle to the chord is 5 cm.", stem: "What is the area of the circle?", choices: ["144π cm²", "156π cm²", "169π cm²", "625π cm²"], answer: "C", explanation: "<b>Correct: C. 169π cm²</b><br><br>r² = 12² + 5² = 169. Area = 169π.", explanation_th: "<b>คำตอบที่ถูกต้อง: C. 169π cm²</b><br><br>รัศมี² = 12² + 5² = 169 พื้นที่ = 169π" },
+            { id: "M1-07", module: "M1", domain: "Advanced Math - Exponential Functions", passage: "The population of a microorganism is modeled by P(t) = 1600(1.25)^(t/4), where t is the number of hours after observations began.", stem: "By what percentage does the population increase during an 8-hour period?", choices: ["25%", "50%", "56.25%", "62.5%"], answer: "C", explanation: "<b>Correct: C. 56.25%</b><br><br>Multiplier = 1.25² = 1.5625.", explanation_th: "<b>คำตอบที่ถูกต้อง: C. 56.25%</b><br><br>ตัวคูณ = 1.25² = 1.5625" },
+            { id: "M1-08", module: "M1", domain: "Algebra - Linear Inequalities", passage: "A transportation service charges a monthly fee of $45 plus $0.18 per mile traveled. A customer wants the total monthly charge to be no more than $100.", stem: "What is the greatest whole number of miles the customer can travel?", choices: ["305", "306", "550", "555"], answer: "A", explanation: "<b>Correct: A. 305</b><br><br>45 + 0.18m ≤ 100 → m ≤ 305.55. Greatest whole number = 305.", explanation_th: "<b>คำตอบที่ถูกต้อง: A. 305</b><br><br>45 + 0.18m ≤ 100 → m ≤ 305.55 จำนวนเต็มที่มากที่สุด = 305" },
+            { id: "M1-09", module: "M1", domain: "Problem Solving - Weighted Means", passage: "A set of 18 measurements has a mean of 14. A second set of 12 measurements has a mean of 19.", stem: "What is the mean of all 30 measurements combined?", choices: ["15", "16", "16.5", "17"], answer: "B", explanation: "<b>Correct: B. 16</b><br><br>Total = 18(14) + 12(19) = 480. Mean = 480/30 = 16.", explanation_th: "<b>คำตอบที่ถูกต้อง: B. 16</b><br><br>ผลรวม = 18(14) + 12(19) = 480 ค่าเฉลี่ย = 480/30 = 16" },
+            { id: "M1-10", module: "M1", domain: "Advanced Math - Rational Expressions", passage: "For x ≠ 3 and x ≠ -2.", stem: "Which expression is equivalent to (x² - 9)/(x² - x - 6)?", choices: ["(x-3)/(x-2)", "(x+3)/(x-2)", "(x-3)/(x+2)", "(x+3)/(x+2)"], answer: "D", explanation: "<b>Correct: D. (x+3)/(x+2)</b><br><br>Factor and cancel: (x-3)(x+3)/[(x-3)(x+2)] = (x+3)/(x+2).", explanation_th: "<b>คำตอบที่ถูกต้อง: D. (x+3)/(x+2)</b><br><br>แยกตัวประกอบและตัด: (x-3)(x+3)/[(x-3)(x+2)] = (x+3)/(x+2)" },
+            { id: "M1-11", module: "M1", domain: "Algebra - Systems", passage: "For what value of k does the following system have infinitely many solutions? 2x + 3y = 7, kx + 9y = 21", stem: "What is k?", choices: ["2", "3", "6", "9"], answer: "C", explanation: "<b>Correct: C. 6</b><br><br>Second equation must be 3 times the first, so k = 6.", explanation_th: "<b>คำตอบที่ถูกต้อง: C. 6</b><br><br>สมการที่สองต้องเป็นสามเท่าของสมการแรก ดังนั้น k = 6" },
+            { id: "M1-12", module: "M1", domain: "Geometry - Similar Solids", passage: "Two right circular cylinders are similar. The ratio of the smaller cylinder's radius to the larger cylinder's radius is 2:3. The smaller cylinder has a volume of 80π cubic units.", stem: "What is the volume of the larger cylinder?", choices: ["120π", "180π", "240π", "270π"], answer: "D", explanation: "<b>Correct: D. 270π</b><br><br>Volume ratio = (3/2)³ = 27/8. Larger volume = 80π × 27/8 = 270π.", explanation_th: "<b>คำตอบที่ถูกต้อง: D. 270π</b><br><br>อัตราส่วนปริมาตร = (3/2)³ = 27/8 ปริมาตรใหญ่ = 80π × 27/8 = 270π" },
+            { id: "M1-13", module: "M1", domain: "Advanced Math - Nonlinear Systems", passage: "The graphs of y = x² - 4x + 7 and y = 2x - 1 intersect at two points.", stem: "What is the product of the x-coordinates of those points?", choices: ["6", "8", "10", "12"], answer: "B", explanation: "<b>Correct: B. 8</b><br><br>x² - 6x + 8 = 0 → (x-2)(x-4) = 0. Product = 8.", explanation_th: "<b>คำตอบที่ถูกต้อง: B. 8</b><br><br>x² - 6x + 8 = 0 → (x-2)(x-4) = 0 ผลคูณ = 8" },
+            { id: "M1-14", module: "M1", domain: "Problem Solving - Sampling", passage: "A researcher randomly selects 80 employees from a company with 2,000 employees. Of the selected employees, 50 say they prefer a flexible starting time.", stem: "Which conclusion is most appropriate?", choices: ["Approximately 62.5% of all workers in the country prefer a flexible starting time.", "Exactly 1,250 employees at the company prefer a flexible starting time.", "Because the sample was random, the sample percentage must equal the company-wide percentage.", "About 62.5% is an estimate of the proportion of the company's employees who prefer a flexible starting time, subject to sampling uncertainty."], answer: "D", explanation: "<b>Correct: D</b><br><br>50/80 = 62.5%. A random sample supports estimating the company proportion with uncertainty.", explanation_th: "<b>คำตอบที่ถูกต้อง: D</b><br><br>50/80 = 62.5% ตัวอย่างสุ่มสนับสนุนการประมาณสัดส่วนของบริษัท แต่ยังมีความไม่แน่นอนจากการสุ่ม" },
+            { id: "M1-15", module: "M1", domain: "Algebra - Function Transformations", passage: "The functions f and g are defined by f(x) = -3x + 7 and g(x) = f(x - 2) + 5.", stem: "What value of x satisfies g(x) = 0?", choices: ["-6", "-2", "4", "6"], answer: "D", explanation: "<b>Correct: D. 6</b><br><br>g(x) = -3(x-2) + 12 = -3x + 18. Set to 0: x = 6.", explanation_th: "<b>คำตอบที่ถูกต้อง: D. 6</b><br><br>g(x) = -3(x-2) + 12 = -3x + 18 แก้ g(x)=0: x = 6" },
+            { id: "M1-16", module: "M1", domain: "Advanced Math - Radical Equations", passage: "Which choice gives all real solutions to the equation below?", stem: "√(2x + 9) = x", choices: ["1+√10 only", "1-√10 only", "Both 1+√10 and 1-√10", "There are no real solutions."], answer: "A", explanation: "<b>Correct: A. 1+√10 only</b><br><br>x² - 2x - 9 = 0 gives x = 1 ± √10. Only the positive solution satisfies the original equation.", explanation_th: "<b>คำตอบที่ถูกต้อง: A. 1+√10 เท่านั้น</b><br><br>x² - 2x - 9 = 0 ได้ x = 1 ± √10 เฉพาะค่าบวกใช้ได้กับสมการเดิม" },
+            { id: "M1-17", module: "M1", domain: "Problem Solving - Conditional Probability", passage: "The table summarizes work arrangements and certification status of 120 employees. Remote: Certified 42, Not certified 18. On-site: Certified 28, Not certified 32.", stem: "One of the certified employees is selected at random. What is the probability that the selected employee works remotely?", choices: ["7/12", "1/2", "3/5", "7/10"], answer: "C", explanation: "<b>Correct: C. 3/5</b><br><br>Certified total = 70. Remote certified = 42. Probability = 42/70 = 3/5.", explanation_th: "<b>คำตอบที่ถูกต้อง: C. 3/5</b><br><br>มีใบรับรองทั้งหมด = 70 ทำงานระยะไกลและมีใบรับรอง = 42 ความน่าจะเป็น = 42/70 = 3/5" },
+            { id: "M1-18", module: "M1", domain: "Algebra - Absolute Value", passage: "How many integers satisfy |2x - 5| ≤ 9?", stem: "", choices: ["9", "10", "11", "14"], answer: "B", explanation: "<b>Correct: B. 10</b><br><br>-2 ≤ x ≤ 7 gives 10 integers.", explanation_th: "<b>คำตอบที่ถูกต้อง: B. 10</b><br><br>-2 ≤ x ≤ 7 มีจำนวนเต็ม 10 จำนวน" },
+            { id: "M1-19", module: "M1", domain: "Geometry - Trigonometry", passage: "A right triangle has a hypotenuse of length 26 and an area of 120. θ is the larger of the triangle's two acute angles.", stem: "What is sin θ?", choices: ["12/13", "5/12", "5/13", "13/12"], answer: "A", explanation: "<b>Correct: A. 12/13</b><br><br>Legs are 10 and 24. The larger angle is opposite 24, so sin θ = 24/26 = 12/13.", explanation_th: "<b>คำตอบที่ถูกต้อง: A. 12/13</b><br><br>ด้านคือ 10 และ 24 มุมใหญ่ตรงข้ามด้าน 24 sin θ = 24/26 = 12/13" },
+            { id: "M1-20", module: "M1", domain: "Advanced Math - Quadratics", passage: "The equation x² - (p+3)x + 3p = 0 has two positive solutions whose difference is 4.", stem: "What is the value of p?", choices: ["1", "4", "6", "7"], answer: "D", explanation: "<b>Correct: D. 7</b><br><br>Factor: (x-3)(x-p)=0. |p-3|=4 and p positive → p=7.", explanation_th: "<b>คำตอบที่ถูกต้อง: D. 7</b><br><br>แยกตัวประกอบ: (x-3)(x-p)=0 |p-3|=4 และ p เป็นบวก → p=7" },
+            { id: "M1-21", module: "M1", domain: "Algebra - Systems", passage: "For what value of k does the following system have no solution? (k-1)x + 2y = 5, 6x + 4y = 9", stem: "What is k?", choices: ["4", "3", "2", "-2"], answer: "A", explanation: "<b>Correct: A. 4</b><br><br>Double first: 2(k-1)x + 4y = 10. For parallel inconsistency, 2(k-1)=6 → k=4.", explanation_th: "<b>คำตอบที่ถูกต้อง: A. 4</b><br><br>คูณสมการแรกด้วย 2: 2(k-1)x + 4y = 10 สำหรับระนาบคู่ขนานที่ขัดแย้ง 2(k-1)=6 → k=4" },
+            { id: "M1-22", module: "M1", domain: "Advanced Math - Quadratic Symmetry", passage: "The quadratic function f satisfies f(1) = 20, f(7) = 20, and f(4) = 2.", stem: "What is f(0)?", choices: ["18", "26", "50", "34"], answer: "D", explanation: "<b>Correct: D. 34</b><br><br>Axis of symmetry x=4. f(x)=a(x-4)²+2. Using f(1)=20: a=2. f(0)=34.", explanation_th: "<b>คำตอบที่ถูกต้อง: D. 34</b><br><br>แกนสมมาตร x=4 f(x)=a(x-4)²+2 ใช้ f(1)=20: a=2 f(0)=34" },
+
+            { id: "M2-01", module: "M2", domain: "Algebra - Function Inputs", passage: "The function f satisfies f(2x + 1) = 6x - 5 for every real number x.", stem: "What is f(4)?", choices: ["-1", "4", "7", "19"], answer: "B", explanation: "<b>Correct: B. 4</b><br><br>Set 2x+1=4 → x=3/2. f(4)=6(3/2)-5=4.", explanation_th: "<b>คำตอบที่ถูกต้อง: B. 4</b><br><br>กำหนด 2x+1=4 → x=3/2 f(4)=6(3/2)-5=4" },
+            { id: "M2-02", module: "M2", domain: "Problem Solving - Percentages", passage: "A price is increased by p percent and then decreased by p percent of the increased price, where 0 < p < 100. The final price is 91% of the original price.", stem: "What is p?", choices: ["9", "18", "30", "45"], answer: "C", explanation: "<b>Correct: C. 30</b><br><br>(1-p²/10000)=0.91 → p=30.", explanation_th: "<b>คำตอบที่ถูกต้อง: C. 30</b><br><br>(1-p²/10000)=0.91 → p=30" },
+            { id: "M2-03", module: "M2", domain: "Advanced Math - Polynomial Factors", passage: "The polynomial P(x) = x³ - 4x² + kx + 6 has x - 2 as a factor.", stem: "What is k?", choices: ["1", "2", "3", "6"], answer: "A", explanation: "<b>Correct: A. 1</b><br><br>P(2)=0 → 8-16+2k+6=0 → k=1.", explanation_th: "<b>คำตอบที่ถูกต้อง: A. 1</b><br><br>P(2)=0 → 8-16+2k+6=0 → k=1" },
+            { id: "M2-04", module: "M2", domain: "Problem Solving - Mixtures", passage: "A technician combines a 30% solution and a 70% solution of the same nonvolatile solute, with both percentages measured by mass. The mixture initially has a mass of 50 kg. After exactly 10 kg of water evaporates and no solute is lost, the remaining mixture is 55% solute by mass.", stem: "How many kilograms of the 70% solution were used initially?", choices: ["17.5", "12.5", "22.5", "27.5"], answer: "A", explanation: "<b>Correct: A. 17.5</b><br><br>Final solute = 0.55×40 = 22 kg. Let y = kg of 70%: 0.3(50-y)+0.7y=22 → y=17.5.", explanation_th: "<b>คำตอบที่ถูกต้อง: A. 17.5</b><br><br>สารละลายสุดท้าย = 0.55×40 = 22 กก. กำหนด y = กก. ของ 70%: 0.3(50-y)+0.7y=22 → y=17.5" },
+            { id: "M2-05", module: "M2", domain: "Geometry - Circles", passage: "A circle in the xy-plane has equation x² + y² - 8x + 6y = 0. The line y = 1 intersects the circle at two points.", stem: "What is the distance between those points?", choices: ["3", "4", "6", "8"], answer: "C", explanation: "<b>Correct: C. 6</b><br><br>Center (4,-3), radius 5. At y=1: x=1 or 7. Distance = 6.", explanation_th: "<b>คำตอบที่ถูกต้อง: C. 6</b><br><br>ศูนย์กลาง (4,-3) รัศมี 5 ที่ y=1: x=1 หรือ 7 ระยะห่าง = 6" },
+            { id: "M2-06", module: "M2", domain: "Advanced Math - Exponential Functions", passage: "The exponential function f is defined by f(t) = ab^t, where a > 0 and b > 1. If f(2) = 18 and f(5) = 486.", stem: "What is f(0)?", choices: ["1/2", "1", "3/2", "2"], answer: "D", explanation: "<b>Correct: D. 2</b><br><br>b³=27 → b=3. ab²=18 → a=2. f(0)=a=2.", explanation_th: "<b>คำตอบที่ถูกต้อง: D. 2</b><br><br>b³=27 → b=3 ab²=18 → a=2 f(0)=a=2" },
+            { id: "M2-07", module: "M2", domain: "Algebra - Linear Systems", passage: "The numbers x and y satisfy: 7x - 4y = 13, 3x + 2y = 11.", stem: "What is the value of 5x - y?", choices: ["6", "12", "18", "24"], answer: "B", explanation: "<b>Correct: B. 12</b><br><br>Add equations: 10x-2y=24 → 5x-y=12.", explanation_th: "<b>คำตอบที่ถูกต้อง: B. 12</b><br><br>บวกสมการ: 10x-2y=24 → 5x-y=12" },
+            { id: "M2-08", module: "M2", domain: "Problem Solving - Statistics", passage: "Data set A consists of 4, 6, 8, 10, and 12. Data set B consists of those same five values and one additional value of 8.", stem: "Which statement correctly compares the means and population standard deviations of the two data sets?", choices: ["The means are equal, and data set B has the smaller standard deviation.", "The means are equal, and data set B has the larger standard deviation.", "Data set B has the larger mean, and the standard deviations are equal.", "Data set B has the smaller mean and the smaller standard deviation."], answer: "A", explanation: "<b>Correct: A</b><br><br>Both means equal 8. Adding a value at the mean reduces the population standard deviation.", explanation_th: "<b>คำตอบที่ถูกต้อง: A</b><br><br>ค่าเฉลี่ยทั้งสองเท่ากับ 8 การเพิ่มค่าที่ค่าเฉลี่ยลดส่วนเบี่ยงเบนมาตรฐานประชากร" },
+            { id: "M2-09", module: "M2", domain: "Advanced Math - Tangency", passage: "There are exactly two values of m for which the line y = mx - 4 intersects the parabola y = x² - 8x + 21 at exactly one point.", stem: "What is the sum of those two values of m?", choices: ["-20", "-18", "-16", "2"], answer: "C", explanation: "<b>Correct: C. -16</b><br><br>Discriminant zero: (8+m)²=100 → m=2 or -18. Sum=-16.", explanation_th: "<b>คำตอบที่ถูกต้อง: C. -16</b><br><br>Discriminant ศูนย์: (8+m)²=100 → m=2 หรือ -18 ผลบวก=-16" },
+            { id: "M2-10", module: "M2", domain: "Algebra - Piecewise Rates", passage: "A tank initially contains 430 liters of water. For the first 4 hours, water leaves at rate r liters/hour. For the next 6 hours, water leaves at rate 1.5r liters/hour. No water enters. After 10 hours, 170 liters remain.", stem: "How many liters were in the tank 7 hours after water began leaving?", choices: ["230", "250", "260", "290"], answer: "C", explanation: "<b>Correct: C. 260</b><br><br>Total lost=260. 13r=260 → r=20. After 7h: 430-80-90=260.", explanation_th: "<b>คำตอบที่ถูกต้อง: C. 260</b><br><br>น้ำที่สูญเสีย=260 13r=260 → r=20 หลัง 7 ชม.: 430-80-90=260" },
+            { id: "M2-11", module: "M2", domain: "Advanced Math - Root Relationships", passage: "The two roots of x² - 8x + c = 0 are r and s. If r² + s² = 40.", stem: "What is 1/r + 1/s?", choices: ["1/3", "1/2", "3/2", "2/3"], answer: "D", explanation: "<b>Correct: D. 2/3</b><br><br>r+s=8, c=rs. 40=64-2c → c=12. 1/r+1/s=8/12=2/3.", explanation_th: "<b>คำตอบที่ถูกต้อง: D. 2/3</b><br><br>r+s=8, c=rs 40=64-2c → c=12 1/r+1/s=8/12=2/3" },
+            { id: "M2-12", module: "M2", domain: "Geometry - Similar Cones", passage: "A right circular cone has a volume of 324π cubic units. A plane parallel to its base separates a smaller cone containing the original cone's vertex from the rest of the solid. The smaller cone's height is one-third of the original cone's height.", stem: "After the smaller cone is removed, what is the volume of the remaining solid?", choices: ["108π", "216π", "288π", "312π"], answer: "D", explanation: "<b>Correct: D. 312π</b><br><br>Small cone volume = 324π/27 = 12π. Remaining = 312π.", explanation_th: "<b>คำตอบที่ถูกต้อง: D. 312π</b><br><br>ปริมาตรกรวยเล็ก = 324π/27 = 12π ที่เหลือ = 312π" },
+            { id: "M2-13", module: "M2", domain: "Algebra - Linear Optimization", passage: "Nonnegative numbers x and y satisfy 4x + 3y = 60, and x ≥ 6.", stem: "What is the greatest possible value of 2x + 5y?", choices: ["60", "66", "100", "72"], answer: "D", explanation: "<b>Correct: D. 72</b><br><br>Objective decreases as x increases. Maximum at x=6, y=12: 2(6)+5(12)=72.", explanation_th: "<b>คำตอบที่ถูกต้อง: D. 72</b><br><br>ค่าเป้าหมายลดลงเมื่อ x เพิ่ม ค่าสูงสุดที่ x=6, y=12: 2(6)+5(12)=72" },
+            { id: "M2-14", module: "M2", domain: "Geometry - Arcs and Sectors", passage: "An arc of a circle has length 15π cm and subtends a central angle of 5π/6 radians.", stem: "What is the area of the sector bounded by this arc and the two radii to its endpoints?", choices: ["90π cm²", "135π cm²", "162π cm²", "270π cm²"], answer: "B", explanation: "<b>Correct: B. 135π cm²</b><br><br>r = s/θ = 18. Area = (1/2)r²θ = 135π.", explanation_th: "<b>คำตอบที่ถูกต้อง: B. 135π cm²</b><br><br>r = s/θ = 18 พื้นที่ = (1/2)r²θ = 135π" },
+            { id: "M2-15", module: "M2", domain: "Problem Solving - Weighted Proportions", passage: "A school contains only juniors and seniors. Of the juniors, 60% belong to a club; of the seniors, 40% belong to the club. Overall, 52% of the students belong to the club.", stem: "What fraction of the club members are juniors?", choices: ["3/5", "13/25", "9/13", "3/4"], answer: "C", explanation: "<b>Correct: C. 9/13</b><br><br>Let j=fraction juniors. 0.6j+0.4(1-j)=0.52 → j=0.6. Junior club = 0.36. Fraction = 0.36/0.52 = 9/13.", explanation_th: "<b>คำตอบที่ถูกต้อง: C. 9/13</b><br><br>กำหนด j=ส่วน junior 0.6j+0.4(1-j)=0.52 → j=0.6 สมาชิก junior = 0.36 ส่วน = 0.36/0.52 = 9/13" },
+            { id: "M2-16", module: "M2", domain: "Advanced Math - Composite Functions", passage: "The function f is defined by f(x) = x² - 6x + 11.", stem: "How many distinct real solutions does f(f(x)) = 12 have?", choices: ["2", "0", "1", "4"], answer: "A", explanation: "<b>Correct: A. 2</b><br><br>f(x)≥2. f(u)=12 gives u=3±√10. Only the positive solution satisfies the original equation.", explanation_th: "<b>คำตอบที่ถูกต้อง: A. 2</b><br><br>f(x)≥2 f(u)=12 ได้ u=3±√10 เฉพาะค่าบวกใช้ได้กับสมการเดิม ให้ x สองค่า" },
+            { id: "M2-17", module: "M2", domain: "Algebra - Parameterized Systems", passage: "For a nonzero real number k, the system below has solution (x,y): 2x + 3y = 7, (4+k)x + 6y = 14 + 3k.", stem: "What is x + y?", choices: ["1/3", "8/3", "7", "10/3"], answer: "D", explanation: "<b>Correct: D. 10/3</b><br><br>Subtract 2×first from second: kx=3k → x=3. Then y=1/3. Sum = 10/3.", explanation_th: "<b>คำตอบที่ถูกต้อง: D. 10/3</b><br><br>ลบ 2×สมการแรกจากสมการที่สอง: kx=3k → x=3 แล้ว y=1/3 ผลบวก = 10/3" },
+            { id: "M2-18", module: "M2", domain: "Advanced Math - Radical Equations", passage: "For which value of a does √(x+5) = x - a have exactly one real solution?", stem: "", choices: ["-6", "-21/4", "-26/5", "-5"], answer: "B", explanation: "<b>Correct: B. -21/4</b><br><br>Substitute t=√(x+5)≥0. At a=-21/4 the quadratic in t has a double nonnegative root.", explanation_th: "<b>คำตอบที่ถูกต้อง: B. -21/4</b><br><br>แทน t=√(x+5)≥0 เมื่อ a=-21/4 สมการกำลังสองใน t มีรากซ้ำที่ไม่เป็นลบ" },
+            { id: "M2-19", module: "M2", domain: "Geometry - Inscribed Triangles", passage: "A right triangle is inscribed in a circle. The triangle has perimeter 60 and area 150.", stem: "What is the radius of the circle?", choices: ["12.5", "15", "20", "25"], answer: "A", explanation: "<b>Correct: A. 12.5</b><br><br>Hypotenuse = 25. The hypotenuse is the diameter, so radius = 12.5.", explanation_th: "<b>คำตอบที่ถูกต้อง: A. 12.5</b><br><br>ด้านตรงข้ามมุมฉาก = 25 ซึ่งเป็นเส้นผ่านศูนย์กลาง รัศมี = 12.5" },
+            { id: "M2-20", module: "M2", domain: "Advanced Math - Quadratic Root Conditions", passage: "Which choice describes all values of k for which x² - 2kx + k + 6 = 0 has two distinct real solutions that are both greater than 2?", stem: "", choices: ["2 < k < 3", "3 < k < 10/3", "k > 10/3", "k < -2 or k > 3"], answer: "B", explanation: "<b>Correct: B. 3 < k < 10/3</b><br><br>Let z=x-2. Conditions for two positive z-roots give 3 < k < 10/3.", explanation_th: "<b>คำตอบที่ถูกต้อง: B. 3 < k < 10/3</b><br><br>กำหนด z=x-2 เงื่อนไขราก z บวกสองค่าให้ 3 < k < 10/3" },
+            { id: "M2-21", module: "M2", domain: "Advanced Math - Root Relationships", passage: "For a positive real number k, the equation x² - (k+4)x + 4k = 0 has roots r and s, where r < s. If s - r = rs/6.", stem: "What is the sum of all possible values of k?", choices: ["48/5", "12", "72/5", "84/5"], answer: "C", explanation: "<b>Correct: C. 72/5</b><br><br>Roots are 4 and k. |k-4|=2k/3 → k=12 or 12/5. Sum = 72/5.", explanation_th: "<b>คำตอบที่ถูกต้อง: C. 72/5</b><br><br>รากคือ 4 และ k |k-4|=2k/3 → k=12 หรือ 12/5 ผลบวก = 72/5" },
+            { id: "M2-22", module: "M2", domain: "Algebra - Parameterized Systems", passage: "Which choice describes all values of k for which the system has a solution satisfying both x > 1 and y > 0? kx + 2y = 10, 3x + y = 7", stem: "", choices: ["2 < k < 30/7", "30/7 < k < 6", "k < 30/7", "2 < k < 6"], answer: "A", explanation: "<b>Correct: A. 2 < k < 30/7</b><br><br>x=4/(6-k). Conditions x>1 and y=7-3x>0 give 2<k<30/7.", explanation_th: "<b>คำตอบที่ถูกต้อง: A. 2 < k < 30/7</b><br><br>x=4/(6-k) เงื่อนไข x>1 และ y=7-3x>0 ได้ 2<k<30/7" }
+        ];
+
+        function satApp() {
+            return {
+                currentView: 'home',
+                lang: 'en',
+                currentIndex: 0,
+                reviewIndex: 0,
+                timeLeft: 1920,
+                timer: null,
+                answers: {},
+                currentModuleIndex: 0,
+                threeInitialized: false,
+                reducedMotion: false,
+                mouse: { x: 0, y: 0 },
+                questions: allQuestions,
+                modules: [
+                    { id: 'RW1', count: 27, time: 1920 },
+                    { id: 'RW2', count: 27, time: 1920 },
+                    { id: 'M1',  count: 22, time: 2100 },
+                    { id: 'M2',  count: 22, time: 2100 }
+                ],
+
+                paymentModalOpen: false,
+                hasAccess: false,
+
+                translations: {
+                    en: {
+                        subtitle: "SAT-Style Mock Exam (Fixed-Form)",
+                        tagline: "Digital SAT Advanced Practice",
+                        timeLeft: "Time Left",
+                        homeTitle: "SAT-Style Advanced Practice Test 01",
+                        homeDesc: "Challenging practice test featuring 98 questions aligned with the Digital SAT structure with bilingual explanations.",
+                        rwInfo: "54 Questions (2 Modules)",
+                        mathInfo: "44 Questions (2 Modules)",
+                        startBtn: "Start Mock Test",
+                        disclaimer: "*Independent practice test. Not affiliated with College Board.",
+                        question: "Question",
+                        module: "Module",
+                        prevBtn: "Previous",
+                        nextBtn: "Next",
+                        submitBtn: "Submit",
+                        resultTitle: "Test Results",
+                        resultDesc: "You have successfully completed the practice test.",
+                        rawScore: "Raw Score",
+                        retakeBtn: "Retake Test",
+                        reviewBtn: "Review Answers",
+                        reviewQuestion: "Review",
+                        explanation: "Detailed Explanation",
+                        backToResults: "Back to Results",
+                        yourAnswer: "Your answer",
+                        correctAnswer: "Correct answer",
+                        correct: "Correct",
+                        incorrect: "Incorrect",
+                        unanswered: "Unanswered",
+                        purchaseToUnlock: "Purchase to Unlock Exam",
+                        payWithPromptPay: "Pay with PromptPay",
+                        perMonth: "/month"
+                    },
+                    th: {
+                        subtitle: "ข้อสอบจำลองสไตล์ SAT (แบบชุดข้อสอบคงที่)",
+                        tagline: "แบบฝึกหัด Digital SAT ระดับสูง",
+                        timeLeft: "เวลาที่เหลือ",
+                        homeTitle: "ข้อสอบจำลอง SAT ระดับสูง ชุดที่ 01",
+                        homeDesc: "ชุดข้อสอบจำลองความยากระดับกลางถึงยากมาก 98 ข้อ อ้างอิงตามโครงสร้าง Digital SAT พร้อมเฉลยสองภาษา",
+                        rwInfo: "54 ข้อ (แบ่งเป็น 2 โมดูล)",
+                        mathInfo: "44 ข้อ (แบ่งเป็น 2 โมดูล)",
+                        startBtn: "เริ่มทำข้อสอบจำลอง",
+                        disclaimer: "*ข้อสอบฝึกหัดอิสระ ไม่มีความเกี่ยวข้องกับ College Board",
+                        question: "ข้อที่",
+                        module: "โมดูล",
+                        prevBtn: "ข้อก่อนหน้า",
+                        nextBtn: "ข้อถัดไป",
+                        submitBtn: "ส่งข้อสอบ",
+                        resultTitle: "สรุปผลคะแนน",
+                        resultDesc: "คุณได้ทำแบบทดสอบเสร็จเรียบร้อยแล้ว",
+                        rawScore: "คะแนนรวมดิบ (Raw Score)",
+                        retakeBtn: "ทำใหม่อีกครั้ง",
+                        reviewBtn: "ดูเฉลยทีละข้อ",
+                        reviewQuestion: "เฉลยข้อที่",
+                        explanation: "คำอธิบายละเอียด",
+                        backToResults: "กลับไปหน้าผลคะแนน",
+                        yourAnswer: "คำตอบของคุณ",
+                        correctAnswer: "คำตอบที่ถูกต้อง",
+                        correct: "ถูกต้อง",
+                        incorrect: "ผิด",
+                        unanswered: "ยังไม่ได้ตอบ",
+                        purchaseToUnlock: "ซื้อเพื่อปลดล็อกข้อสอบ",
+                        payWithPromptPay: "ชำระเงินผ่านพร้อมเพย์",
+                        perMonth: "/เดือน"
+                    }
+                },
+
+                init() {
+                    this.reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+                    this.initStarfield();
+                    this.init3DObject();
+                    this.drawQRCode();
+                },
+
+                t(key) { return this.translations[this.lang][key] || key; },
+                toggleLang() { this.lang = this.lang === 'en' ? 'th' : 'en'; },
+
+                openPaymentModal() {
+                    this.paymentModalOpen = true;
+                    this.drawQRCode();
+                },
+
+                confirmPrototypePayment() {
+                    this.hasAccess = true;
+                    this.paymentModalOpen = false;
+                    this.currentView = 'home';
+                },
+
+                drawQRCode() {
+                    this.$nextTick(() => {
+                        const canvas = document.getElementById('qrCanvas');
+                        if (!canvas) return;
+                        const ctx = canvas.getContext('2d');
+                        const size = 220;
+                        const cells = 25;
+                        const cellSize = size / cells;
+
+                        ctx.fillStyle = 'white';
+                        ctx.fillRect(0, 0, size, size);
+
+                        ctx.fillStyle = 'black';
+                        const seed = 12345;
+                        const rand = (s) => {
+                            let x = Math.sin(s) * 10000;
+                            return x - Math.floor(x);
+                        };
+
+                        for (let y = 0; y < cells; y++) {
+                            for (let x = 0; x < cells; x++) {
+                                const isCorner = (x < 7 && y < 7) || (x > cells - 8 && y < 7) || (x < 7 && y > cells - 8);
+                                if (isCorner) {
+                                    if ((x === 0 || x === 6 || x === cells - 8 || x === cells - 1) && (y >= 0 && y <= 6)) continue;
+                                    if ((y === 0 || y === 6 || y === cells - 8 || y === cells - 1) && (x >= 0 && x <= 6)) continue;
+                                    if ((x >= 2 && x <= 4 && y >= 2 && y <= 4) ||
+                                        (x >= cells - 6 && x <= cells - 4 && y >= 2 && y <= 4) ||
+                                        (x >= 2 && x <= 4 && y >= cells - 6 && y <= cells - 4)) {
+                                        ctx.fillRect(x * cellSize, y * cellSize, cellSize, cellSize);
+                                    } else if ((x >= 0 && x <= 6 && y >= 0 && y <= 6) ||
+                                               (x >= cells - 7 && x <= cells - 1 && y >= 0 && y <= 6) ||
+                                               (x >= 0 && x <= 6 && y >= cells - 7 && y <= cells - 1)) {
+                                        ctx.fillRect(x * cellSize, y * cellSize, cellSize, cellSize);
+                                    }
+                                    continue;
+                                }
+                                if (rand(seed + x * 100 + y) > 0.5) {
+                                    ctx.fillRect(x * cellSize, y * cellSize, cellSize, cellSize);
+                                }
+                            }
+                        }
+
+                        // Draw center PromptPay icon
+                        ctx.fillStyle = 'white';
+                        ctx.fillRect(size/2 - 18, size/2 - 18, 36, 36);
+                        ctx.strokeStyle = '#00bfa5';
+                        ctx.lineWidth = 3;
+                        ctx.beginPath();
+                        ctx.arc(size/2, size/2, 12, 0, Math.PI*2);
+                        ctx.stroke();
+                        ctx.fillStyle = '#00bfa5';
+                        ctx.beginPath();
+                        ctx.arc(size/2, size/2, 5, 0, Math.PI*2);
+                        ctx.fill();
+                    });
+                },
+
+                moduleStartIndex(mIdx) {
+                    let start = 0;
+                    for (let i = 0; i < mIdx; i++) start += this.modules[i].count;
+                    return start;
+                },
+                currentModuleLabel() {
+                    const m = this.modules[this.currentModuleIndex];
+                    if (!m) return '';
+                    const map = {
+                        'RW1': this.lang === 'en' ? 'Reading & Writing — Module 1' : 'อ่านและเขียน — โมดูล 1',
+                        'RW2': this.lang === 'en' ? 'Reading & Writing — Module 2' : 'อ่านและเขียน — โมดูล 2',
+                        'M1': this.lang === 'en' ? 'Math — Module 1' : 'คณิตศาสตร์ — โมดูล 1',
+                        'M2': this.lang === 'en' ? 'Math — Module 2' : 'คณิตศาสตร์ — โมดูล 2'
+                    };
+                    return map[m.id] || m.id;
+                },
+                currentReviewModuleLabel() {
+                    const q = this.questions[this.reviewIndex];
+                    if (!q) return '';
+                    const map = {
+                        'RW1': this.lang === 'en' ? 'Reading & Writing — Module 1' : 'อ่านและเขียน — โมดูล 1',
+                        'RW2': this.lang === 'en' ? 'Reading & Writing — Module 2' : 'อ่านและเขียน — โมดูล 2',
+                        'M1': this.lang === 'en' ? 'Math — Module 1' : 'คณิตศาสตร์ — โมดูล 1',
+                        'M2': this.lang === 'en' ? 'Math — Module 2' : 'คณิตศาสตร์ — โมดูล 2'
+                    };
+                    return map[q.module] || q.module;
+                },
+                moduleQuestionNumber() {
+                    return this.currentIndex - this.moduleStartIndex(this.currentModuleIndex) + 1;
+                },
+                currentModuleCount() {
+                    return this.modules[this.currentModuleIndex].count;
+                },
+                reviewModuleNumber() {
+                    const q = this.questions[this.reviewIndex];
+                    if (!q) return 0;
+                    const mIdx = q.module === 'RW1' ? 0 : q.module === 'RW2' ? 1 : q.module === 'M1' ? 2 : 3;
+                    return this.reviewIndex - this.moduleStartIndex(mIdx) + 1;
+                },
+                currentReviewModuleCount() {
+                    const q = this.questions[this.reviewIndex];
+                    return q ? (q.module === 'RW1' || q.module === 'RW2' ? 27 : 22) : 0;
+                },
+
+                handleMouseMove(e) {
+                    this.mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
+                    this.mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
+                },
+
+                initStarfield() {
+                    const canvas = document.getElementById('starfield');
+                    const ctx = canvas.getContext('2d');
+                    let width = canvas.width = window.innerWidth;
+                    let height = canvas.height = window.innerHeight;
+                    window.addEventListener('resize', () => {
+                        width = canvas.width = window.innerWidth;
+                        height = canvas.height = window.innerHeight;
+                    });
+                    const stars = Array.from({ length: 120 }, () => ({
+                        x: Math.random() * width, y: Math.random() * height, size: Math.random() * 1.5 + 0.5,
+                        baseX: Math.random() * width, baseY: Math.random() * height,
+                        vx: (Math.random() - 0.5) * 0.2, vy: (Math.random() - 0.5) * 0.2
+                    }));
+                    let mouseX = -1000, mouseY = -1000;
+                    window.addEventListener('mousemove', (e) => { mouseX = e.clientX; mouseY = e.clientY; });
+                    function animate() {
+                        ctx.clearRect(0, 0, width, height);
+                        ctx.fillStyle = 'rgba(255, 255, 255, 0.7)';
+                        stars.forEach(s => {
+                            const dx = mouseX - s.x, dy = mouseY - s.y, dist = Math.sqrt(dx*dx + dy*dy);
+                            if (dist < 100) {
+                                const angle = Math.atan2(dy, dx);
+                                s.x -= Math.cos(angle) * 3; s.y -= Math.sin(angle) * 3;
+                            } else {
+                                s.x += (s.baseX - s.x) * 0.05; s.y += (s.baseY - s.y) * 0.05;
+                            }
+                            s.baseX += s.vx; s.baseY += s.vy;
+                            if (s.baseX < 0) s.baseX = width; if (s.baseX > width) s.baseX = 0;
+                            if (s.baseY < 0) s.baseY = height; if (s.baseY > height) s.baseY = 0;
+                            ctx.beginPath(); ctx.arc(s.x, s.y, s.size, 0, Math.PI*2); ctx.fill();
+                        });
+                        requestAnimationFrame(animate);
+                    }
+                    animate();
+                },
+
+                init3DObject() {
+                    const container = document.getElementById('hero-3d-bg');
+                    if (!container || typeof THREE === 'undefined' || this.threeInitialized) return;
+
+                    const scene = new THREE.Scene();
+                    const camera = new THREE.PerspectiveCamera(55, container.clientWidth / container.clientHeight, 0.1, 100);
+                    const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
+                    renderer.setSize(container.clientWidth, container.clientHeight);
+                    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+                    container.appendChild(renderer.domElement);
+
+                    const coreGroup = new THREE.Group();
+                    scene.add(coreGroup);
+
+                    scene.add(new THREE.AmbientLight(0x312e81, 1.5));
+                    const purpleLight = new THREE.PointLight(0x8b5cf6, 2.5, 40);
+                    purpleLight.position.set(6, 4, 8); scene.add(purpleLight);
+                    const blueLight = new THREE.PointLight(0x3b82f6, 2.5, 40);
+                    blueLight.position.set(-6, -4, 8); scene.add(blueLight);
+                    const innerGlow = new THREE.PointLight(0x6366f1, 1.5, 20); scene.add(innerGlow);
+
+                    const shell = new THREE.Mesh(
+                        new THREE.IcosahedronGeometry(2.6, 1),
+                        new THREE.MeshPhysicalMaterial({
+                            color: 0x4338ca, metalness: 0.85, roughness: 0.08, transmission: 0.55, thickness: 1.2,
+                            transparent: true, opacity: 0.55, emissive: 0x312e81, emissiveIntensity: 0.35,
+                            clearcoat: 1, clearcoatRoughness: 0.1, side: THREE.DoubleSide
+                        })
+                    );
+                    coreGroup.add(shell);
+
+                    const core = new THREE.Mesh(
+                        new THREE.IcosahedronGeometry(1.4, 1),
+                        new THREE.MeshBasicMaterial({ color: 0x818cf8, wireframe: true, transparent: true, opacity: 0.6 })
+                    );
+                    coreGroup.add(core);
+
+                    const cage = new THREE.Mesh(
+                        new THREE.IcosahedronGeometry(3.6, 0),
+                        new THREE.MeshBasicMaterial({ color: 0x6366f1, wireframe: true, transparent: true, opacity: 0.18 })
+                    );
+                    coreGroup.add(cage);
+
+                    const rings = [];
+                    const ringColors = [0x8b5cf6, 0x6366f1, 0x3b82f6];
+                    for (let i = 0; i < 3; i++) {
+                        const ring = new THREE.Mesh(
+                            new THREE.TorusGeometry(3.2 + i * 0.55, 0.02, 16, 100),
+                            new THREE.MeshBasicMaterial({ color: ringColors[i], transparent: true, opacity: 0.25 })
+                        );
+                        ring.rotation.x = Math.random() * Math.PI;
+                        ring.rotation.y = Math.random() * Math.PI;
+                        coreGroup.add(ring); rings.push(ring);
+                    }
+
+                    const particleCount = 350;
+                    const positions = new Float32Array(particleCount * 3);
+                    for (let i = 0; i < particleCount; i++) {
+                        const r = 3.5 + Math.random() * 2.5;
+                        const theta = Math.random() * Math.PI * 2;
+                        const phi = Math.acos(2 * Math.random() - 1);
+                        positions[i*3] = r * Math.sin(phi) * Math.cos(theta);
+                        positions[i*3+1] = r * Math.sin(phi) * Math.sin(theta);
+                        positions[i*3+2] = r * Math.cos(phi);
+                    }
+                    const particlesGeo = new THREE.BufferGeometry();
+                    particlesGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+                    const particles = new THREE.Points(particlesGeo, new THREE.PointsMaterial({ color: 0xa5b4fc, size: 0.045, transparent: true, opacity: 0.7 }));
+                    coreGroup.add(particles);
+
+                    camera.position.z = 11;
+
+                    let targetRotX = 0, targetRotY = 0, lastMouseMove = 0, autoTime = 0;
+
+                    window.addEventListener('mousemove', (e) => {
+                        targetRotY = (e.clientX / window.innerWidth - 0.5) * 1.0;
+                        targetRotX = (e.clientY / window.innerHeight - 0.5) * 1.0;
+                        lastMouseMove = performance.now();
+                    });
+
+                    window.addEventListener('resize', () => {
+                        camera.aspect = container.clientWidth / container.clientHeight;
+                        camera.updateProjectionMatrix();
+                        renderer.setSize(container.clientWidth, container.clientHeight);
+                    });
+
+                    const animate = () => {
+                        requestAnimationFrame(animate);
+                        if (!this.reducedMotion) {
+                            autoTime += 0.005;
+                            coreGroup.rotation.y += 0.0015;
+                            core.rotation.y -= 0.003;
+                            cage.rotation.x += 0.0008; cage.rotation.y -= 0.001;
+                            rings.forEach((r, i) => {
+                                r.rotation.x += 0.001 * (i+1) * 0.5;
+                                r.rotation.y += 0.0015 * (i+1) * 0.5;
+                            });
+                            const idle = performance.now() - lastMouseMove > 2000;
+                            const ease = 0.04;
+                            if (!idle) {
+                                coreGroup.rotation.x += (targetRotX - coreGroup.rotation.x) * ease;
+                                coreGroup.rotation.y += (targetRotY - coreGroup.rotation.y) * ease;
+                            } else {
+                                coreGroup.rotation.x += (-coreGroup.rotation.x * 0.3) * ease;
+                                coreGroup.rotation.y += (Math.sin(autoTime) * 0.15 - coreGroup.rotation.y) * ease;
+                            }
+                        }
+                        renderer.render(scene, camera);
+                    };
+                    animate();
+                    this.threeInitialized = true;
+                },
+
+                startExam() {
+                    if (!this.hasAccess) return;
+                    this.currentModuleIndex = 0;
+                    this.currentIndex = 0;
+                    this.answers = {};
+                    this.startModuleTimer();
+                    this.currentView = 'exam';
+                },
+                startModuleTimer() {
+                    clearInterval(this.timer);
+                    this.timeLeft = this.modules[this.currentModuleIndex].time;
+                    this.timer = setInterval(() => {
+                        if (this.timeLeft > 0) this.timeLeft--;
+                        else this.handleModuleTimeout();
+                    }, 1000);
+                },
+                handleModuleTimeout() {
+                    clearInterval(this.timer);
+                    if (this.currentModuleIndex < this.modules.length - 1) this.advanceModule();
+                    else this.currentView = 'results';
+                },
+                advanceModule() {
+                    this.currentModuleIndex++;
+                    this.currentIndex = this.moduleStartIndex(this.currentModuleIndex);
+                    this.startModuleTimer();
+                },
+                formatTime(seconds) {
+                    const m = Math.floor(seconds / 60);
+                    const s = seconds % 60;
+                    return `${m}:${s < 10 ? '0' : ''}${s}`;
+                },
+                nextQuestion() {
+                    if (this.currentIndex < this.questions.length - 1) {
+                        const nextIdx = this.currentIndex + 1;
+                        const nextModuleStart = this.moduleStartIndex(this.currentModuleIndex + 1);
+                        if (this.currentModuleIndex < this.modules.length - 1 && nextIdx === nextModuleStart) this.advanceModule();
+                        else this.currentIndex = nextIdx;
+                    } else {
+                        clearInterval(this.timer);
+                        this.currentView = 'results';
+                    }
+                },
+                prevQuestion() {
+                    if (this.currentIndex === 0) return;
+                    const prevIdx = this.currentIndex - 1;
+                    const currentStart = this.moduleStartIndex(this.currentModuleIndex);
+                    if (prevIdx < currentStart && this.currentModuleIndex > 0) {
+                        this.currentModuleIndex--;
+                        this.currentIndex = this.moduleStartIndex(this.currentModuleIndex + 1) - 1;
+                    } else {
+                        this.currentIndex = prevIdx;
+                    }
+                },
+                calculateScore() {
+                    let score = 0;
+                    this.questions.forEach((q, idx) => { if (this.answers[idx] === q.answer) score++; });
+                    return score;
+                },
+                resetExam() { this.currentView = 'home'; },
+                startReview() {
+                    this.reviewIndex = 0;
+                    this.currentView = 'review';
+                },
+                nextReview() { if (this.reviewIndex < this.questions.length - 1) this.reviewIndex++; },
+                prevReview() { if (this.reviewIndex > 0) this.reviewIndex--; },
+                backToResults() { this.currentView = 'results'; },
+                getReviewStatusClass(idx) {
+                    const q = this.questions[idx];
+                    const userAns = this.answers[idx];
+                    if (!userAns) return 'bg-gray-700 text-gray-300';
+                    return userAns === q.answer ? 'bg-teal-900/60 text-teal-400 border border-teal-700/50' : 'bg-red-900/60 text-red-400 border border-red-700/50';
+                },
+                getReviewStatusText(idx) {
+                    const q = this.questions[idx];
+                    const userAns = this.answers[idx];
+                    if (!userAns) return this.t('unanswered');
+                    return userAns === q.answer ? this.t('correct') : this.t('incorrect');
+                },
+                getChoiceReviewClass(idx, choiceIdx) {
+                    const q = this.questions[idx];
+                    const choiceLetter = String.fromCharCode(65 + choiceIdx);
+                    if (choiceLetter === q.answer) return 'bg-teal-900/30 border-teal-700/50 text-teal-100';
+                    if (choiceLetter === this.answers[idx] && choiceLetter !== q.answer) return 'bg-red-900/30 border-red-700/50 text-red-100';
+                    return 'border-gray-700 bg-white/5 text-gray-300';
+                }
+            }
+        }
+    </script>
+</body>
+</html>
